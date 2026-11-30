@@ -192,7 +192,7 @@ final class Exporter {
             'tag_id'      => Request::get_id( 'tag_id' ),
             'date_from'   => Request::get_text( 'date_from' ),
             'date_to'     => Request::get_text( 'date_to' ),
-            'overdue'     => Request::get_flag( 'overdue' ) ? '1' : '',
+            'overdue'     => '1' === Request::get_text( 'overdue' ) ? '1' : '',
             'sort'        => Request::get_key( 'sort' ),
         );
     }

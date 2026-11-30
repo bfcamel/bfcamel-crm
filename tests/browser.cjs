@@ -115,6 +115,7 @@ async function checkSidebar(page) {
   await page.locator('[name="form_slug"]').fill('browser-test-draft');
   await page.locator('[name="draft_operation"][value="save"]').click();
   await page.waitForURL('**/*saved=draft*');
+  await page.locator('a[href="#bfcamel-crm-form-preview"]').click();
   const preview = page.frameLocator('.bfcamel-crm-preview-frame');
   await preview.locator('form [name="test_preview"]').waitFor({state: 'attached'});
   if (await preview.locator('[name="submission_token"]').count()) throw new Error('Draft preview can send public submissions.');
