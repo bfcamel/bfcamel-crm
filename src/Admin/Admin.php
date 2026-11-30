@@ -223,6 +223,7 @@ final class Admin {
                         <button class="button" type="submit" name="draft_operation" value="publish" formnovalidate><?php esc_html_e( 'Publish draft', 'bfcamel-crm' ); ?></button>
                     <?php endif; ?>
                     <?php if ( $draft ) : ?>
+                        <a class="button" href="#bfcamel-crm-form-preview"><?php esc_html_e( 'Form preview', 'bfcamel-crm' ); ?></a>
                         <button class="button" type="submit" name="draft_operation" value="discard" formnovalidate data-bfcamel-confirm data-bfcamel-confirm-message="<?php echo esc_attr__( 'Discard this draft?', 'bfcamel-crm' ); ?>"><?php esc_html_e( 'Discard draft', 'bfcamel-crm' ); ?></button>
                     <?php endif; ?>
                 </div>
@@ -250,20 +251,6 @@ final class Admin {
                     </main>
 
                     <aside>
-                        <div class="bfcamel-crm-panel">
-                            <h2><?php esc_html_e( 'Form preview', 'bfcamel-crm' ); ?></h2>
-                            <?php if ( $draft ) : ?>
-                                <p><label><?php esc_html_e( 'Preview size', 'bfcamel-crm' ); ?>
-                                    <select id="bfcamel-crm-preview-size">
-                                        <option value="desktop"><?php esc_html_e( 'Desktop', 'bfcamel-crm' ); ?></option>
-                                        <option value="mobile"><?php esc_html_e( 'Phone', 'bfcamel-crm' ); ?></option>
-                                    </select>
-                                </label></p>
-                                <iframe class="bfcamel-crm-preview-frame" title="<?php echo esc_attr__( 'Form preview', 'bfcamel-crm' ); ?>" src="<?php echo esc_url( Renderer::preview_url( $id, $draft->edit_token ) ); ?>" sandbox="allow-forms allow-same-origin" loading="lazy"></iframe>
-                            <?php else : ?>
-                                <p><?php esc_html_e( 'Save a draft to open its preview.', 'bfcamel-crm' ); ?></p>
-                            <?php endif; ?>
-                        </div>
                         <div class="bfcamel-crm-panel bfcamel-crm-sidebar-fields">
                             <h2><?php esc_html_e( 'Submission card', 'bfcamel-crm' ); ?></h2>
                             <?php $this->display_field( 'display_title_field', __( 'Submission title', 'bfcamel-crm' ), __( 'Use the form name', 'bfcamel-crm' ), $settings, $schema ); ?>
@@ -295,6 +282,20 @@ final class Admin {
                         </div>
                     </aside>
                 </div>
+            <section class="bfcamel-crm-panel" id="bfcamel-crm-form-preview">
+                <h2><?php esc_html_e( 'Form preview', 'bfcamel-crm' ); ?></h2>
+                <?php if ( $draft ) : ?>
+                    <p><label><?php esc_html_e( 'Preview size', 'bfcamel-crm' ); ?>
+                        <select id="bfcamel-crm-preview-size">
+                            <option value="desktop"><?php esc_html_e( 'Desktop', 'bfcamel-crm' ); ?></option>
+                            <option value="mobile"><?php esc_html_e( 'Phone', 'bfcamel-crm' ); ?></option>
+                        </select>
+                    </label></p>
+                    <iframe class="bfcamel-crm-preview-frame" title="<?php echo esc_attr__( 'Form preview', 'bfcamel-crm' ); ?>" src="<?php echo esc_url( Renderer::preview_url( $id, $draft->edit_token ) ); ?>" sandbox="allow-forms allow-same-origin" loading="lazy"></iframe>
+                <?php else : ?>
+                    <p><?php esc_html_e( 'Save a draft to open its preview.', 'bfcamel-crm' ); ?></p>
+                <?php endif; ?>
+            </section>
             </form>
             <?php if ( $version ) : ?>
                 <form class="bfcamel-crm-panel" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">

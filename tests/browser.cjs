@@ -120,6 +120,14 @@ async function checkSidebar(page) {
   if (await preview.locator('[name="submission_token"]').count()) throw new Error('Draft preview can send public submissions.');
   await page.selectOption('#bfcamel-crm-preview-size', 'mobile');
   await page.locator('.bfcamel-crm-preview-frame.is-mobile').waitFor();
+  const mobileWidth = await preview.locator('body').evaluate(body => body.ownerDocument.defaultView.innerWidth);
+  await page.selectOption('#bfcamel-crm-preview-size', 'desktop');
+  const desktopWidth = await preview.locator('body').evaluate(body => body.ownerDocument.defaultView.innerWidth);
+  if (mobileWidth > 360 || desktopWidth <= 760) throw new Error('Draft preview widths do not cover both layouts.');
+  await preview.locator('[name="fields[contact_name]"]').fill('Preview visitor');
+  await preview.locator('[name="fields[consent_personal_data]"]').check();
+  await preview.locator('button[type="submit"]').click();
+  await preview.locator('.bfcamel-crm-response--success').waitFor();
   await page.locator('[name="draft_operation"][value="publish"]').click();
   await page.waitForURL('**/*saved=published*');
   if (await page.locator('.bfcamel-crm-preview-frame').count()) throw new Error('Published working copy was not cleared.');
