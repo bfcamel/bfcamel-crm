@@ -17,6 +17,9 @@
 - Select columns before downloading a filtered CSV or XLSX. Contact records support staff-assigned workflow stages.
 
 ## Unreleased
+- Keep a working copy of each form, preview it with the public renderer and publish it separately. Preserve existing shortcodes and published revisions.
+- Let form editors choose the title and summary fields of new submissions. Show field errors in context and preserve compatible answers when a form changes.
+- Schedule one next action per submission, track due dates and overdue requests, and show the work in the inbox and card. Keep workflow changes, permissions and data erasure consistent.
 
 - Make the attention inbox the CRM landing page, with three views, collapsed secondary controls and large request/contact links.
 - Add desktop submission previews, mobile full-card navigation, preserved list context and atomic take/complete actions.

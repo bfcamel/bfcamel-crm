@@ -6,7 +6,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 final class Schema {
-    const VERSION = '8';
+    const VERSION = '9';
     const OPTION  = 'bfcamel_crm_db_version';
     const ERROR_OPTION = 'bfcamel_crm_schema_error';
 
@@ -94,6 +94,21 @@ final class Schema {
             ) {$cc};"
         );
 
+        $drafts = self::table( 'form_drafts' );
+        self::run_delta(
+            "CREATE TABLE {$drafts} (
+                form_id BIGINT UNSIGNED NOT NULL,
+                base_revision_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+                edit_token CHAR(36) NOT NULL,
+                name VARCHAR(191) NOT NULL,
+                schema_json LONGTEXT NOT NULL,
+                settings_json LONGTEXT NOT NULL,
+                updated_by BIGINT UNSIGNED NOT NULL,
+                updated_at DATETIME NOT NULL,
+                PRIMARY KEY (form_id)
+            ) {$cc};"
+        );
+
         $contacts = self::table( 'contacts' );
         self::run_delta(
             "CREATE TABLE {$contacts} (
@@ -173,6 +188,9 @@ final class Schema {
                 source_ip VARCHAR(100) NOT NULL DEFAULT '',
                 user_agent TEXT NULL,
                 submitted_at DATETIME NOT NULL,
+                next_action_label VARCHAR(190) NOT NULL DEFAULT '',
+                next_action_due_on DATE NULL,
+                next_action_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
                 PRIMARY KEY (id),
                 UNIQUE KEY submission_uuid (submission_uuid),
                 KEY form_id (form_id),
@@ -182,7 +200,8 @@ final class Schema {
                 KEY contact_sync_status (contact_sync_status),
                 KEY assigned_to (assigned_to),
                 KEY priority (priority),
-                KEY submitted_at (submitted_at)
+                KEY submitted_at (submitted_at),
+                KEY next_action_due_on (next_action_due_on)
             ) {$cc};"
         );
 
@@ -408,7 +427,8 @@ final class Schema {
 
         if ( ! $missing ) {
             $required_columns = array(
-                'submissions'     => array( 'assigned_to', 'priority' ),
+                'submissions'     => array( 'assigned_to', 'priority', 'next_action_label', 'next_action_due_on', 'next_action_version' ),
+                'form_drafts'     => array( 'base_revision_id', 'edit_token', 'name', 'schema_json', 'settings_json', 'updated_by', 'updated_at' ),
                 'tags'            => array( 'id', 'name', 'slug' ),
                 'submission_tags' => array( 'submission_id', 'tag_id' ),
                 'contact_tags'    => array( 'contact_id', 'tag_id' ),
@@ -433,6 +453,7 @@ final class Schema {
 
         if ( ! $missing ) {
             $required_indexes = array(
+                array( 'form_drafts', 'PRIMARY', array( 'form_id' ) ),
                 array( 'tags', 'slug', array( 'slug' ) ),
                 array( 'notifications', 'event_key', array( 'event_key' ) ),
                 array( 'notification_receipts', 'PRIMARY', array( 'event_id', 'user_id', 'channel' ) ),
@@ -475,6 +496,7 @@ final class Schema {
         return array(
             'forms',
             'form_revisions',
+            'form_drafts',
             'contacts',
             'contact_emails',
             'contact_phones',

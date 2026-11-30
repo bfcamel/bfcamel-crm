@@ -818,3 +818,17 @@
     .bfcamel-crm-privacy .bfcamel-crm-panel { padding:18px; }
     .bfcamel-crm-privacy .bfcamel-crm-panel--table { padding:0; }
 }
+
+.bfcamel-crm-draft-actions{margin:0 0 16px}
+.bfcamel-crm-admin .bfcamel-crm-preview-frame{display:block;width:100%;max-width:980px;height:540px;border:1px solid #dcdcde;border-radius:8px;background:#fff;margin-inline:auto}
+#bfcamel-crm-form-preview:has(#bfcamel-crm-preview-size option[value=mobile]:checked) .bfcamel-crm-preview-frame{max-width:360px}
+.bfcamel-crm-admin .bfcamel-crm-builder-grid[hidden]{display:none}
+.bfcamel-crm-admin .bfcamel-crm-field-toggle{text-align:start;overflow-wrap:anywhere;font-weight:600}
+.bfcamel-crm-builder-advanced{grid-column:1/-1}
+.bfcamel-crm-builder-advanced summary{cursor:pointer}
+.bfcamel-crm-builder-advanced[open]>label{margin-top:8px}
+.bfcamel-crm-next-action-fields{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px;margin-block-end:12px}
+.bfcamel-crm-next-action-fields label{display:grid;gap:4px;min-width:0}
+.bfcamel-crm-next-action-fields input{width:100%;max-width:100%;box-sizing:border-box}
+.bfcamel-crm-request-action,.bfcamel-crm-request-reasons{margin-block:.3em;overflow-wrap:anywhere}
+@media (max-width:600px){.bfcamel-crm-next-action-fields{grid-template-columns:minmax(0,1fr)}}

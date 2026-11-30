@@ -28,6 +28,7 @@ function bfcamel_crm_uninstall() {
             'contact_fields',
             'contacts',
             'form_revisions',
+            'form_drafts',
             'forms',
             'tags',
         );

@@ -6,6 +6,8 @@ use BfCamel\CRM\CRM\TagService;
 use BfCamel\CRM\CRM\WorkflowService;
 use BfCamel\CRM\Database\Schema;
 use BfCamel\CRM\Forms\Repository;
+use BfCamel\CRM\Forms\DraftRepository;
+use BfCamel\CRM\Forms\Renderer;
 use BfCamel\CRM\Support\Request;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -55,18 +57,23 @@ final class Admin {
             )
         );
 
-        if ( 'bfcamel-crm_page_bfcamel-crm-forms' === $hook ) {
+        if ( 'bfcamel-crm_page_bfcamel-crm-forms' === $hook && Schema::is_current() ) {
             $id = Request::get_id( 'id' );
             $form = $id ? Repository::get( $id ) : null;
             $revision = $form ? Repository::current_revision( $form ) : null;
-            $schema = $revision ? Repository::decode_schema( $revision ) : Repository::default_schema();
+            $working = ( $form ? DraftRepository::get( $id ) : null ) ?: $revision;
+            $schema = $working ? Repository::decode_schema( $working ) : Repository::default_schema();
 
             wp_localize_script(
                 'bfcamel-crm-admin',
                 'BfCamelCRMBuilder',
                 array(
                     'schema' => $schema,
+                    'displayTypes' => DraftRepository::display_types(),
                     'labels' => array(
+                        'advanced'            => __( 'Advanced field settings', 'bfcamel-crm' ),
+                        'saveFirst'           => __( 'Save the latest edits before publishing.', 'bfcamel-crm' ),
+                        'saveError'           => __( 'The form could not be saved. Your edits are still open.', 'bfcamel-crm' ),
                         'field'               => __( 'Field', 'bfcamel-crm' ),
                         'remove'              => __( 'Remove', 'bfcamel-crm' ),
                         'moveUp'              => __( 'Move up', 'bfcamel-crm' ),
@@ -110,10 +117,12 @@ final class Admin {
         }
 
         $forms = Repository::all();
+        $drafts = array_fill_keys( DraftRepository::ids(), true );
+        $statuses = array( 'draft' => __( 'Draft', 'bfcamel-crm' ), 'publish' => __( 'Published', 'bfcamel-crm' ), 'archived' => __( 'Archived', 'bfcamel-crm' ) );
         ?>
         <div class="wrap bfcamel-crm-admin">
             <div class="bfcamel-crm-page-title">
-                <div><h1><?php esc_html_e( 'Forms', 'bfcamel-crm' ); ?></h1><p class="description"><?php esc_html_e( 'Published form schemas are the CRM contracts. Every save creates an immutable revision.', 'bfcamel-crm' ); ?></p></div>
+                <div><h1><?php esc_html_e( 'Forms', 'bfcamel-crm' ); ?></h1><p class="description"><?php esc_html_e( 'Edit a draft and publish when the form is ready.', 'bfcamel-crm' ); ?></p></div>
                 <a class="page-title-action" href="<?php echo esc_url( admin_url( 'admin.php?page=bfcamel-crm-forms&action=new' ) ); ?>"><?php esc_html_e( 'Add form', 'bfcamel-crm' ); ?></a>
             </div>
 
@@ -132,18 +141,20 @@ final class Admin {
                             <tr>
                                 <td><strong><a href="<?php echo esc_url( admin_url( 'admin.php?page=bfcamel-crm-forms&action=edit&id=' . absint( $form->id ) ) ); ?>"><?php echo esc_html( $form->name ); ?></a></strong></td>
                                 <td><code><?php echo esc_html( $form->slug ); ?></code></td>
-                                <td><code>[bfcamel_form id="<?php echo esc_html( $form->id ); ?>"]</code></td>
-                                <td><span class="bfcamel-crm-badge"><?php echo esc_html( 'archived' === $form->status ? __( 'Archived', 'bfcamel-crm' ) : __( 'Published', 'bfcamel-crm' ) ); ?></span></td>
+                                <td><?php if ( $form->current_revision_id ) : ?><code>[bfcamel_form id="<?php echo esc_html( $form->id ); ?>"]</code><?php endif; ?></td>
+                                <td><span class="bfcamel-crm-badge"><?php echo esc_html( $statuses[ $form->status ] ?? $form->status ); ?></span><?php if ( $form->current_revision_id && isset( $drafts[ $form->id ] ) ) : ?> <span class="description"><?php esc_html_e( 'Unpublished changes', 'bfcamel-crm' ); ?></span><?php endif; ?></td>
                                 <td><?php echo esc_html( mysql2date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $form->updated_at ) ); ?></td>
                                 <td>
                                     <div class="bfcamel-crm-actions bfcamel-crm-actions--compact">
                                         <a class="button" href="<?php echo esc_url( admin_url( 'admin.php?page=bfcamel-crm-forms&action=edit&id=' . absint( $form->id ) ) ); ?>"><?php esc_html_e( 'Edit', 'bfcamel-crm' ); ?></a>
+                                        <?php if ( $form->current_revision_id ) : ?>
                                         <form class="bfcamel-crm-inline-form" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
                                             <input type="hidden" name="action" value="<?php echo esc_attr( 'archived' === $form->status ? 'bfcamel_crm_restore_form' : 'bfcamel_crm_archive_form' ); ?>">
                                             <input type="hidden" name="form_id" value="<?php echo esc_attr( $form->id ); ?>">
                                             <?php wp_nonce_field( 'bfcamel_crm_form_status_' . absint( $form->id ) ); ?>
                                             <button type="submit" class="button" <?php if ( 'archived' !== $form->status ) : ?>data-bfcamel-confirm data-bfcamel-confirm-message="<?php echo esc_attr__( 'Archive this form? It will stop accepting new submissions.', 'bfcamel-crm' ); ?>"<?php endif; ?>><?php echo esc_html( 'archived' === $form->status ? __( 'Restore', 'bfcamel-crm' ) : __( 'Archive', 'bfcamel-crm' ) ); ?></button>
                                         </form>
+                                        <?php endif; ?>
                                         <?php if ( 'archived' === $form->status ) : ?>
                                             <form class="bfcamel-crm-inline-form" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
                                                 <input type="hidden" name="action" value="bfcamel_crm_delete_form">
@@ -168,12 +179,23 @@ final class Admin {
         $id       = Request::get_id( 'id' );
         $form     = $id ? Repository::get( $id ) : null;
         $revision = $form ? Repository::current_revision( $form ) : null;
-        $settings = $revision ? Repository::decode_settings( $revision ) : Repository::default_settings();
+        if ( $id && ! $form ) {
+            wp_die( esc_html__( 'Form not found.', 'bfcamel-crm' ), '', array( 'response' => 404 ) );
+        }
+        $draft = $form ? DraftRepository::get( $id ) : null;
+        $working = $draft ?: $revision;
+        $settings = Repository::decode_settings( $working );
+        $schema = $working ? Repository::decode_schema( $working ) : Repository::default_schema();
         $version  = $revision ? absint( $revision->version ) : 0;
 
         $notice = Request::get_key( 'saved' );
+        $notices = array(
+            'draft' => __( 'Draft saved.', 'bfcamel-crm' ),
+            'published' => __( 'Form saved and a new revision was published.', 'bfcamel-crm' ),
+            'discarded' => __( 'Draft discarded.', 'bfcamel-crm' ),
+        );
         /* translators: %s: form name. */
-        $heading = $form ? sprintf( __( 'Edit form: %s', 'bfcamel-crm' ), $form->name ) : __( 'Add form', 'bfcamel-crm' );
+        $heading = $form ? sprintf( __( 'Edit form: %s', 'bfcamel-crm' ), ( $draft->name ?? $form->name ) ) : __( 'Add form', 'bfcamel-crm' );
         /* translators: %d: form revision number. */
         $revision_label = $version ? sprintf( __( 'Current revision: %d', 'bfcamel-crm' ), $version ) : '';
         ?>
@@ -186,27 +208,40 @@ final class Admin {
                 <a class="button" href="<?php echo esc_url( admin_url( 'admin.php?page=bfcamel-crm-forms' ) ); ?>"><?php esc_html_e( 'Back to forms', 'bfcamel-crm' ); ?></a>
             </div>
 
-            <?php if ( '1' === $notice ) : ?><div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Form saved and a new revision was published.', 'bfcamel-crm' ); ?></p></div><?php endif; ?>
+            <?php if ( isset( $notices[ $notice ] ) ) : ?><div class="notice notice-success is-dismissible"><p><?php echo esc_html( $notices[ $notice ] ); ?></p></div><?php endif; ?>
+            <div class="notice notice-error" id="bfcamel-crm-draft-error" role="alert" hidden><p></p></div>
 
             <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" id="bfcamel-crm-form-editor">
                 <input type="hidden" name="action" value="bfcamel_crm_save_form">
                 <input type="hidden" name="form_id" value="<?php echo esc_attr( $id ); ?>">
-                <?php wp_nonce_field( 'bfcamel_crm_save_form' ); ?>
+                <input type="hidden" name="base_revision_id" value="<?php echo esc_attr( $form->current_revision_id ?? 0 ); ?>">
+                <input type="hidden" name="draft_token" value="<?php echo esc_attr( $draft->edit_token ?? '' ); ?>">
+                <?php wp_nonce_field( 'bfcamel_crm_save_form_' . $id ); ?>
+                <div class="bfcamel-crm-actions bfcamel-crm-draft-actions">
+                    <button class="button button-primary" type="submit" name="draft_operation" value="save"><?php esc_html_e( 'Save draft', 'bfcamel-crm' ); ?></button>
+                    <?php if ( $draft && 'archived' !== $form->status ) : ?>
+                        <button class="button" type="submit" name="draft_operation" value="publish" formnovalidate><?php esc_html_e( 'Publish draft', 'bfcamel-crm' ); ?></button>
+                    <?php endif; ?>
+                    <?php if ( $draft ) : ?>
+                        <a class="button" href="#bfcamel-crm-form-preview"><?php esc_html_e( 'Form preview', 'bfcamel-crm' ); ?></a>
+                        <button class="button" type="submit" name="draft_operation" value="discard" formnovalidate data-bfcamel-confirm data-bfcamel-confirm-message="<?php echo esc_attr__( 'Discard this draft?', 'bfcamel-crm' ); ?>"><?php esc_html_e( 'Discard draft', 'bfcamel-crm' ); ?></button>
+                    <?php endif; ?>
+                </div>
 
                 <div class="bfcamel-crm-editor-grid">
                     <main>
                         <div class="bfcamel-crm-panel">
                             <h2><?php esc_html_e( 'Form', 'bfcamel-crm' ); ?></h2>
                             <div class="bfcamel-crm-two-col">
-                                <p><label><strong><?php esc_html_e( 'Name', 'bfcamel-crm' ); ?></strong><input class="regular-text" type="text" name="form_name" required value="<?php echo esc_attr( $form ? $form->name : '' ); ?>"></label></p>
-                                <p><label><strong><?php esc_html_e( 'Slug', 'bfcamel-crm' ); ?></strong><input class="regular-text" type="text" name="form_slug" value="<?php echo esc_attr( $form ? $form->slug : '' ); ?>" placeholder="contact-form"></label></p>
+                                <p><label><strong><?php esc_html_e( 'Name', 'bfcamel-crm' ); ?></strong><input class="regular-text" type="text" name="form_name" required value="<?php echo esc_attr( $draft->name ?? $form->name ?? '' ); ?>"></label></p>
+                                <p><label><strong><?php esc_html_e( 'Slug', 'bfcamel-crm' ); ?></strong><input class="regular-text" type="text" name="form_slug" value="<?php echo esc_attr( $form ? $form->slug : '' ); ?>" placeholder="contact-form" <?php wp_readonly( (bool) $version ); ?>></label></p>
                             </div>
                         </div>
 
                         <div class="bfcamel-crm-panel">
                             <div class="bfcamel-crm-panel__head"><h2><?php esc_html_e( 'Fields', 'bfcamel-crm' ); ?></h2><span class="description"><?php esc_html_e( 'Reorder fields and map them directly to CRM contact data.', 'bfcamel-crm' ); ?></span></div>
                             <div id="bfcamel-crm-builder"></div>
-                            <input type="hidden" id="bfcamel-crm-schema-json" name="schema_json" value="">
+                            <input type="hidden" id="bfcamel-crm-schema-json" name="schema_json" value="<?php echo esc_attr( wp_json_encode( $schema ) ); ?>">
                             <div class="bfcamel-crm-add-field">
                                 <?php foreach ( $this->field_types() as $type => $label ) : ?>
                                     <button type="button" class="button bfcamel-crm-add-field-button" data-type="<?php echo esc_attr( $type ); ?>"><?php echo esc_html( $label ); ?></button>
@@ -216,7 +251,10 @@ final class Admin {
                     </main>
 
                     <aside>
-                        <div class="bfcamel-crm-panel bfcamel-crm-sidebar-fields bfcamel-crm-sticky">
+                        <div class="bfcamel-crm-panel bfcamel-crm-sidebar-fields">
+                            <h2><?php esc_html_e( 'Submission card', 'bfcamel-crm' ); ?></h2>
+                            <?php $this->display_field( 'display_title_field', __( 'Submission title', 'bfcamel-crm' ), __( 'Use the form name', 'bfcamel-crm' ), $settings, $schema ); ?>
+                            <?php $this->display_field( 'display_excerpt_field', __( 'Submission summary', 'bfcamel-crm' ), __( 'No summary', 'bfcamel-crm' ), $settings, $schema ); ?>
                             <h2><?php esc_html_e( 'Workflow', 'bfcamel-crm' ); ?></h2>
                             <p>Цели обработки. Введите * для всей формы или ключ=значение для выбранного ответа.</p>
                             <?php foreach ( \BfCamel\CRM\Privacy\Register::PURPOSES as $purpose => $title ) : if ( 'marketing' === $purpose ) continue; ?>
@@ -240,35 +278,116 @@ final class Admin {
                             <p><label><?php esc_html_e( 'Submit button label', 'bfcamel-crm' ); ?><input type="text" name="settings[submit_label]" value="<?php echo esc_attr( $settings['submit_label'] ); ?>"></label></p>
                             <p><label><?php esc_html_e( 'Success message', 'bfcamel-crm' ); ?><textarea name="settings[success_message]" rows="3"><?php echo esc_textarea( $settings['success_message'] ); ?></textarea></label></p>
                             <p><label><?php esc_html_e( 'Error message', 'bfcamel-crm' ); ?><textarea name="settings[error_message]" rows="3"><?php echo esc_textarea( $settings['error_message'] ); ?></textarea></label></p>
-                            <?php submit_button( $form ? __( 'Save & publish revision', 'bfcamel-crm' ) : __( 'Create form', 'bfcamel-crm' ), 'primary large', 'submit', false ); ?>
+
                         </div>
                     </aside>
                 </div>
+            <section class="bfcamel-crm-panel" id="bfcamel-crm-form-preview">
+                <h2><?php esc_html_e( 'Form preview', 'bfcamel-crm' ); ?></h2>
+                <?php if ( $draft ) : ?>
+                    <p><label><?php esc_html_e( 'Preview size', 'bfcamel-crm' ); ?>
+                        <select id="bfcamel-crm-preview-size">
+                            <option value="desktop"><?php esc_html_e( 'Desktop', 'bfcamel-crm' ); ?></option>
+                            <option value="mobile"><?php esc_html_e( 'Phone', 'bfcamel-crm' ); ?></option>
+                        </select>
+                    </label></p>
+                    <iframe class="bfcamel-crm-preview-frame" title="<?php echo esc_attr__( 'Form preview', 'bfcamel-crm' ); ?>" src="<?php echo esc_url( Renderer::preview_url( $id, $draft->edit_token ) ); ?>" sandbox="allow-forms allow-same-origin" loading="lazy"></iframe>
+                <?php else : ?>
+                    <p><?php esc_html_e( 'Save a draft to open its preview.', 'bfcamel-crm' ); ?></p>
+                <?php endif; ?>
+            </section>
             </form>
+            <?php if ( $version ) : ?>
+                <form class="bfcamel-crm-panel" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+                    <h2><?php esc_html_e( 'Published revisions', 'bfcamel-crm' ); ?></h2>
+                    <input type="hidden" name="action" value="bfcamel_crm_save_form">
+                    <input type="hidden" name="form_id" value="<?php echo esc_attr( $id ); ?>">
+                    <input type="hidden" name="base_revision_id" value="<?php echo esc_attr( $form->current_revision_id ); ?>">
+                    <input type="hidden" name="draft_token" value="<?php echo esc_attr( $draft->edit_token ?? '' ); ?>">
+                    <?php wp_nonce_field( 'bfcamel_crm_save_form_' . $id ); ?>
+                    <label><?php esc_html_e( 'Revision', 'bfcamel-crm' ); ?>
+                        <select name="source_revision_id"><?php foreach ( Repository::revisions( $id ) as $item ) : ?>
+                            <option value="<?php echo esc_attr( $item->id ); ?>"><?php echo esc_html( $item->version ); ?></option>
+                        <?php endforeach; ?></select>
+                    </label>
+                    <button class="button" name="draft_operation" value="restore" <?php if ( $draft ) : ?>data-bfcamel-confirm data-bfcamel-confirm-message="<?php echo esc_attr__( 'Replace the current draft with this revision?', 'bfcamel-crm' ); ?>"<?php endif; ?>><?php esc_html_e( 'Copy to draft', 'bfcamel-crm' ); ?></button>
+                </form>
+            <?php endif; ?>
         </div>
+        <?php
+    }
+
+    private function display_field( $key, $label, $empty, $settings, $schema ) {
+        $current = $settings[ $key ] ?? '';
+        $types = DraftRepository::display_types()[ $key ];
+        $choices = array( '' => $empty );
+        foreach ( $schema as $field ) {
+            if ( in_array( $field['type'], $types, true ) ) {
+                $choices[ $field['name'] ] = $field['label'] ?: $field['name'];
+            }
+        }
+        if ( $current && ! isset( $choices[ $current ] ) ) $choices[ $current ] = $current;
+        ?>
+        <p><label><?php echo esc_html( $label ); ?>
+            <select name="settings[<?php echo esc_attr( $key ); ?>]" data-display-field="<?php echo esc_attr( $key ); ?>">
+                <?php foreach ( $choices as $value => $choice ) : ?>
+                    <option value="<?php echo esc_attr( $value ); ?>" <?php selected( $current, $value ); ?>><?php echo esc_html( $choice ); ?></option>
+                <?php endforeach; ?>
+            </select>
+        </label></p>
         <?php
     }
 
     public function save_form() {
         $this->guard( 'bfcamel_crm_manage_forms' );
-        check_admin_referer( 'bfcamel_crm_save_form' );
+        $id = Request::post_id( 'form_id' );
+        check_admin_referer( 'bfcamel_crm_save_form_' . $id );
 
-        $schema   = Request::post_json( 'schema_json' );
-        $settings = Request::post_array( 'settings' );
-        $id       = Request::post_id( 'form_id' );
-        $name     = Request::post_text( 'form_name' );
-        $slug     = sanitize_title( Request::post_text( 'form_slug' ) );
+        $base = Request::post_id( 'base_revision_id' );
+        $token = Request::post_text( 'draft_token' );
+        $operation = Request::post_key( 'draft_operation', 'save' );
+        $user_id = get_current_user_id();
+        $notice = 'draft';
+        $list = false;
 
-        if ( is_wp_error( $schema ) ) {
-            wp_die( esc_html( $schema->get_error_message() ), esc_html__( 'Could not save form', 'bfcamel-crm' ), array( 'back_link' => true ) );
+        switch ( $operation ) {
+            case 'publish':
+                $result = DraftRepository::publish( $id, $user_id, $base, $token );
+                $notice = 'published';
+                break;
+            case 'discard':
+                $result = DraftRepository::discard( $id, $base, $token );
+                $list = true === $result;
+                $notice = 'discarded';
+                break;
+            case 'restore':
+                $revision = Repository::get_revision( Request::post_id( 'source_revision_id' ) );
+                $form = Repository::get( $id );
+                $result = $form && $revision && (int) $revision->form_id === $id
+                    ? DraftRepository::save( $id, $form->name, $form->slug, Repository::decode_schema( $revision ), Repository::decode_settings( $revision ), $user_id, $base, $token )
+                    : new \WP_Error( 'missing_revision', __( 'Form revision not found.', 'bfcamel-crm' ) );
+                break;
+            case 'save':
+                $schema = Request::post_json( 'schema_json' );
+                $result = is_wp_error( $schema ) ? $schema : DraftRepository::save( $id, Request::post_text( 'form_name' ), Request::post_text( 'form_slug' ), $schema, Request::post_array( 'settings' ), $user_id, $base, $token );
+                break;
+            default:
+                $result = new \WP_Error( 'invalid_form_action', __( 'Choose a form action.', 'bfcamel-crm' ) );
         }
 
-        $saved = Repository::save( $id, $name, $slug, $schema, $settings, get_current_user_id() );
-        if ( is_wp_error( $saved ) ) {
-            wp_die( esc_html( $saved->get_error_message() ), esc_html__( 'Could not save form', 'bfcamel-crm' ), array( 'back_link' => true ) );
+        $json = 'json' === Request::post_key( 'response_format' );
+        if ( is_wp_error( $result ) ) {
+            $status = 'form_draft_conflict' === $result->get_error_code() ? 409 : 422;
+            if ( $json ) wp_send_json_error( array( 'message' => $result->get_error_message() ), $status );
+            wp_die( esc_html( $result->get_error_message() ), esc_html__( 'Could not save form', 'bfcamel-crm' ), array( 'back_link' => true, 'response' => absint( $status ) ) );
         }
 
-        wp_safe_redirect( admin_url( 'admin.php?page=bfcamel-crm-forms&action=edit&id=' . absint( $saved ) . '&saved=1' ) );
+        $url = admin_url( 'admin.php?page=bfcamel-crm-forms' );
+        if ( ! $list ) {
+            $url = add_query_arg( array( 'action' => 'edit', 'id' => $id ?: $result, 'saved' => $notice ), $url );
+        }
+        if ( $json ) wp_send_json_success( array( 'url' => $url ) );
+        wp_safe_redirect( $url );
         exit;
     }
 

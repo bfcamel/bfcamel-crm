@@ -3,7 +3,7 @@
   var config = window.BfCamelCRMInbox;
   if (!config) return;
   var strings = config.strings || {};
-  var center, toast, panel, inbox, lastLink, dirty = false, currentCard = 0, requestToken = 0;
+  var center, toast, panel, inbox, lastLink, dirty = false, requestToken = 0;
   var feed = config.feed || {items: [], unread: 0, urgent: 0, latest: 0};
   var cursor = Number(feed.latest || 0), timer, audio;
   var baseTitle = document.title;
@@ -105,6 +105,45 @@
     api('bfcamel_crm_notification_feed').then(function (next) { announce(next); updateFeed(next); }).catch(function () {}).finally(function () { timer = setTimeout(poll, document.hidden ? 60000 : 20000); });
   }
   function allowLeave() { return !dirty || window.confirm(strings.unsaved); }
+  function openPreview(control) {
+    if (!allowLeave()) return;
+    var url = control.dataset.bfcamelPreviewUrl;
+    if (lastLink) lastLink.setAttribute('aria-expanded', 'false');
+    lastLink = control;
+    control.setAttribute('aria-expanded', 'true');
+    var body = panel.querySelector('[data-bfcamel-preview-content]');
+    body.textContent = strings.loading;
+    panel.hidden = false;
+    inbox.querySelector('.bfcamel-crm-inbox-layout').classList.add('has-preview');
+    panel.querySelector('[data-bfcamel-preview-full]').href = url;
+    panel.querySelector('[data-bfcamel-preview-close]').focus();
+    dirty = false;
+    var request = ++requestToken;
+    fetch(url, {credentials: 'same-origin', cache: 'no-store'}).then(function (response) {
+      if (!response.ok) throw new Error();
+      return response.text();
+    }).then(function (html) {
+      if (request !== requestToken) return;
+      var page = new DOMParser().parseFromString(html, 'text/html');
+      var card = page.querySelector('[data-bfcamel-submission-id]');
+      if (!card) throw new Error();
+      body.replaceChildren(document.importNode(card, true));
+      if (window.BfCamelCRMEnhance) window.BfCamelCRMEnhance(body);
+      if (config.enabled) read(card.dataset.bfcamelSubmissionId);
+    }).catch(function () {
+      if (request === requestToken) body.textContent = strings.error;
+    });
+  }
+  function closePreview() {
+    if (!allowLeave()) return;
+    requestToken++;
+    panel.hidden = true;
+    panel.querySelector('[data-bfcamel-preview-content]').replaceChildren();
+    inbox.querySelector('.bfcamel-crm-inbox-layout').classList.remove('has-preview');
+    lastLink.setAttribute('aria-expanded', 'false');
+    lastLink.focus();
+    dirty = false;
+  }
   function listUrl() { var url = new URL(window.location.href); url.hash = ''; return url.href; }
   function updateBulk(form) {
     var bar = form.querySelector('.bfcamel-crm-bulk-bar'); if (!bar) return;
@@ -122,6 +161,7 @@
     center = document.getElementById('bfcamel-notification-center'); toast = document.getElementById('bfcamel-notification-toast');
     inbox = document.querySelector('[data-bfcamel-inbox]'); panel = inbox && inbox.querySelector('.bfcamel-crm-preview');
     updateFeed(feed);
+    if (panel) inbox.querySelectorAll('[data-bfcamel-preview-url]').forEach(function (button) { button.hidden = false; });
     if (inbox) { try { var oldScroll = Number(sessionStorage.getItem(key + ':scroll:' + listUrl()) || 0); if (oldScroll) window.scrollTo(0, oldScroll); } catch (e) {} }
     document.querySelectorAll('.bfcamel-crm-bulk-form').forEach(updateBulk);
     if (center) {
@@ -138,6 +178,9 @@
       if (bell && center) { event.preventDefault(); center.hidden = !center.hidden; return; }
       if (target.closest('[data-bfcamel-notification-close]') && center) { center.hidden = true; return; }
       if (inbox && target.closest('a[href]')) { try { sessionStorage.setItem(key + ':scroll:' + listUrl(), String(window.scrollY)); } catch (e) {} }
+      var preview = target.closest('[data-bfcamel-preview-url]');
+      if (preview && panel) { openPreview(preview); return; }
+      if (target.closest('[data-bfcamel-preview-close]') && panel) { closePreview(); return; }
       var notificationLink = target.closest('[data-bfcamel-notification-submission]');
       if (notificationLink) read(notificationLink.dataset.bfcamelNotificationSubmission);
       var row = target.closest('[data-bfcamel-row-url]');
@@ -153,9 +196,16 @@
       if (form.matches('[data-bfcamel-claim],[data-bfcamel-complete]') && config.enabled) {
         event.preventDefault(); var button = form.querySelector('button[type="submit"]'); if (button) button.disabled = true;
         var id = form.querySelector('[name="submission_id"]').value;
-        api(form.matches('[data-bfcamel-complete]') ? 'bfcamel_crm_complete_submission' : 'bfcamel_crm_claim_submission', {submission_id: id}).then(function (next) {
+        var request = {submission_id: id};
+        var confirmAction = form.querySelector('[name="confirm_action"]:checked');
+        if (confirmAction) {
+          request.confirm_action = '1';
+          request.next_action_version = form.querySelector('[name="next_action_version"]').value;
+        }
+        api(form.matches('[data-bfcamel-complete]') ? 'bfcamel_crm_complete_submission' : 'bfcamel_crm_claim_submission', request).then(function (next) {
           updateFeed(next); dirty = false;
-          window.location.reload();
+          if (panel && panel.contains(form) && lastLink && lastLink.isConnected) openPreview(lastLink);
+          else window.location.reload();
         }).catch(function (error) { window.alert(error.message || strings.claimError); if (button) button.disabled = false; });
       } else dirty = false;
     });

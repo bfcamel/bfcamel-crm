@@ -2221,3 +2221,281 @@ msgstr ""
 #: src/Notifications/Notifications.php:247
 msgid "CRM submission digest"
 msgstr ""
+
+#: src/Admin/Admin.php:74
+msgid "Advanced field settings"
+msgstr ""
+
+#: src/Admin/SubmissionDetailPage.php:115
+msgid "Assign the submission before scheduling an action."
+msgstr ""
+
+#: src/Admin/SubmissionDetailPage.php:110
+msgid "Cancel action"
+msgstr ""
+
+#: src/Admin/SubmissionDetailPage.php:70 src/Admin/SubmissionDetailPage.php:219
+msgid "Cancel the scheduled action when closing"
+msgstr ""
+
+#: src/Forms/Renderer.php:132
+msgid "Check the highlighted field."
+msgstr ""
+
+#: src/Forms/Renderer.php:23
+msgid "Check your form"
+msgstr ""
+
+#: src/Admin/Admin.php:374
+msgid "Choose a form action."
+msgstr ""
+
+#: src/Forms/DraftRepository.php:158
+msgid "Choose a supported field for the submission title and summary."
+msgstr ""
+
+#: src/Forms/SubmissionHandler.php:61
+msgid "Confirm form submission."
+msgstr ""
+
+#: src/Admin/InboxView.php:106
+msgid "Contact needs review"
+msgstr ""
+
+#: src/Admin/Admin.php:312
+msgid "Copy to draft"
+msgstr ""
+
+#: src/Admin/Admin.php:258
+msgid "Desktop"
+msgstr ""
+
+#: src/Admin/Admin.php:226
+msgid "Discard draft"
+msgstr ""
+
+#: src/Admin/Admin.php:226
+msgid "Discard this draft?"
+msgstr ""
+
+#: src/Admin/Admin.php:121
+msgid "Draft"
+msgstr ""
+
+#: src/Admin/Admin.php:195
+msgid "Draft discarded."
+msgstr ""
+
+#: src/Admin/Admin.php:193
+msgid "Draft saved."
+msgstr ""
+
+#: src/Privacy/Privacy.php:83 src/Admin/InboxView.php:47 src/Admin/SubmissionDetailPage.php:104 src/Export/Exporter.php:165
+msgid "Due date"
+msgstr ""
+
+#: src/Admin/Admin.php:125
+msgid "Edit a draft and publish when the form is ready."
+msgstr ""
+
+#: src/Forms/DraftRepository.php:26
+msgid "Enter a name and valid slug for the form."
+msgstr ""
+
+#: src/CRM/SubmissionService.php:282
+msgid "Enter an action of up to 190 characters and a valid due date."
+msgstr ""
+
+#: src/Forms/Renderer.php:44 src/Forms/Renderer.php:60 src/Admin/Admin.php:254 src/Admin/Admin.php:262
+msgid "Form preview"
+msgstr ""
+
+#: src/Admin/Admin.php:367
+msgid "Form revision not found."
+msgstr ""
+
+#: src/Admin/SubmissionDetailPage.php:109
+msgid "Mark action done"
+msgstr ""
+
+#: src/Admin/InboxView.php:47
+msgid "Newest first"
+msgstr ""
+
+#: src/Privacy/Privacy.php:82 src/Admin/SubmissionDetailPage.php:91 src/Export/Exporter.php:165
+msgid "Next action"
+msgstr ""
+
+#: src/CRM/ActivityFormatter.php:30
+msgid "Next action cancelled."
+msgstr ""
+
+#: src/CRM/ActivityFormatter.php:26
+msgid "Next action changed."
+msgstr ""
+
+#: src/CRM/ActivityFormatter.php:28
+msgid "Next action completed."
+msgstr ""
+
+#: src/CRM/ActivityFormatter.php:24
+msgid "Next action scheduled."
+msgstr ""
+
+#: src/Admin/SubmissionDetailPage.php:94
+msgid "No action scheduled."
+msgstr ""
+
+#: src/Admin/InboxView.php:72
+msgid "No submissions match these filters."
+msgstr ""
+
+#: src/Admin/InboxView.php:75
+msgid "No submissions need attention."
+msgstr ""
+
+#: src/Admin/InboxView.php:79
+msgid "No submissions yet. Requests from your site will appear here."
+msgstr ""
+
+#: src/Admin/Admin.php:270
+msgid "No summary"
+msgstr ""
+
+#: src/Admin/InboxView.php:28
+msgid "Open submissions ordered by due date."
+msgstr ""
+
+#: src/Admin/InboxView.php:48 src/Admin/InboxView.php:108 src/Admin/SubmissionDetailPage.php:93
+msgid "Overdue"
+msgstr ""
+
+#: src/Admin/Admin.php:256
+msgid "Preview size"
+msgstr ""
+
+#: src/Admin/InboxView.php:113 src/Admin/InboxView.php:121
+msgid "Preview submission"
+msgstr ""
+
+#: src/Admin/Admin.php:223
+msgid "Publish draft"
+msgstr ""
+
+#: src/Forms/Renderer.php:131 src/Forms/DraftRepository.php:152
+msgid "Publish the required document versions in CRM settings first."
+msgstr ""
+
+#: src/Admin/Admin.php:301
+msgid "Published revisions"
+msgstr ""
+
+#: src/Forms/Renderer.php:39 src/Forms/Renderer.php:44
+msgid "Refresh the form editor to open its preview."
+msgstr ""
+
+#: src/Admin/Admin.php:312
+msgid "Replace the current draft with this revision?"
+msgstr ""
+
+#: src/Admin/InboxView.php:73
+msgid "Reset filters"
+msgstr ""
+
+#: src/Forms/DraftRepository.php:86
+msgid "Restore the form before publishing its draft."
+msgstr ""
+
+#: src/CRM/SubmissionService.php:262
+msgid "Review and confirm the scheduled action before closing this submission."
+msgstr ""
+
+#. translators: %s: submission numbers skipped during bulk closing.
+#: src/Admin/InboxView.php:55
+#, php-format
+msgid "Review scheduled actions before closing submissions: %s."
+msgstr ""
+
+#: src/Admin/Admin.php:264
+msgid "Save a draft to open its preview."
+msgstr ""
+
+#: src/Admin/SubmissionDetailPage.php:107
+msgid "Save action"
+msgstr ""
+
+#: src/Admin/Admin.php:221
+msgid "Save draft"
+msgstr ""
+
+#: src/Admin/Admin.php:75
+msgid "Save the latest edits before publishing."
+msgstr ""
+
+#: src/Admin/InboxView.php:47
+msgid "Sort by"
+msgstr ""
+
+#: src/Admin/Admin.php:270
+msgid "Submission summary"
+msgstr ""
+
+#: src/Admin/Admin.php:269
+msgid "Submission title"
+msgstr ""
+
+#: src/Forms/DraftRepository.php:182
+msgid "The form changed in another editor. Open the latest version and apply your changes again."
+msgstr ""
+
+#: src/Admin/Admin.php:76
+msgid "The form could not be saved. Your edits are still open."
+msgstr ""
+
+#: src/Forms/DraftRepository.php:187
+msgid "The form draft could not be changed."
+msgstr ""
+
+#: src/Forms/SubmissionHandler.php:55
+msgid "The form or its documents changed. Check your answers and confirm consent again."
+msgstr ""
+
+#: src/Forms/Renderer.php:55
+msgid "The form passed validation. No submission was saved."
+msgstr ""
+
+#: src/CRM/SubmissionService.php:322
+msgid "The next action could not be updated."
+msgstr ""
+
+#: src/CRM/SubmissionService.php:300
+msgid "The submission or scheduled action changed. Open the current card and try again."
+msgstr ""
+
+#: src/Forms/SubmissionHandler.php:61
+msgid "This attempt was already processed. Check your answers and submit again."
+msgstr ""
+
+#: src/Admin/Admin.php:145
+msgid "Unpublished changes"
+msgstr ""
+
+#: src/Forms/DraftRepository.php:166
+msgid "Update the priority rules that use a removed field or option."
+msgstr ""
+
+#: src/Forms/DraftRepository.php:174
+msgid "Update the privacy purposes that use a removed field or option."
+msgstr ""
+
+#: src/Admin/Admin.php:269
+msgid "Use the form name"
+msgstr ""
+
+#: src/Admin/SubmissionDetailPage.php:103
+msgid "What to do"
+msgstr ""
+
+#: src/Admin/InboxView.php:77
+msgid "You have no open submissions assigned to you."
+msgstr ""

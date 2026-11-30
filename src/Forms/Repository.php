@@ -54,6 +54,21 @@ final class Repository {
     }
     public static function current_revision( $form ) { return $form && !empty($form->current_revision_id) ? self::get_revision($form->current_revision_id) : null; }
 
+    /** Read the current form row inside the caller's transaction. */
+    public static function lock( $id, $shared = false ) {
+        global $wpdb;
+        $forms = Schema::table( 'forms' );
+        if ( $shared ) {
+            return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id=%d LOCK IN SHARE MODE', $forms, absint( $id ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A public submission holds a shared lock until commit.
+        }
+        return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id=%d FOR UPDATE', $forms, absint( $id ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Form mutations must read and lock the current database row.
+    }
+
+    public static function revisions( $id ) {
+        global $wpdb;
+        return $wpdb->get_results( $wpdb->prepare( 'SELECT id,version FROM %i WHERE form_id=%d ORDER BY version DESC', Schema::table( 'form_revisions' ), absint( $id ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The editor lists the latest published history.
+    }
+
     public static function archive( $id, $user_id = 0 ) { return self::set_status($id,'archived',$user_id); }
     public static function restore( $id, $user_id = 0 ) { return self::set_status($id,'publish',$user_id); }
 
@@ -99,6 +114,9 @@ final class Repository {
             'absint',
             (array) $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM %i WHERE form_id=%d', Schema::table( 'form_revisions' ), $id ) ) // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Revision cache keys are collected before deleting plugin-owned rows.
         );
+        if ( false === DraftRepository::delete( $id ) ) {
+            return self::rollback_error( 'bfcamel_crm_form_delete_failed', __( 'The form could not be deleted.', 'bfcamel-crm' ) );
+        }
         if ( false === $wpdb->delete( Schema::table( 'form_revisions' ), array( 'form_id' => $id ), array( '%d' ) ) ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Permanent deletion removes revisions only after confirming no submission references them.
             return self::rollback_error( 'bfcamel_crm_form_delete_failed', __( 'The form could not be deleted.', 'bfcamel-crm' ) );
         }
@@ -132,8 +150,11 @@ final class Repository {
 
     private static function set_status( $id, $status, $user_id ) {
         global $wpdb; $id=absint($id); $status='publish'===$status?'publish':'archived'; $form=self::get($id); if(!$id||!$form||!Schema::begin_transaction())return false;
-        $forms = Schema::table( 'forms' );
-        if(!$wpdb->get_var($wpdb->prepare('SELECT id FROM %i WHERE id=%d FOR UPDATE',$forms,$id))){Schema::rollback();return false;} // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- FOR UPDATE must bypass caches inside the active transaction.
+        $locked = self::lock( $id );
+        if ( ! $locked || ! $locked->current_revision_id ) {
+            Schema::rollback();
+            return false;
+        }
         $ok=$wpdb->update(Schema::table('forms'),array('status'=>$status,'updated_at'=>current_time('mysql')),array('id'=>$id),array('%s','%s'),array('%d')); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Transactional write to the plugin's custom forms table.
         if(false===$ok){Schema::rollback();return false;}
         if(!Schema::log('form',$id,'publish'===$status?'form_restored':'form_archived','publish'===$status?'Form restored.':'Form archived. To preserve submission history the form record was not physically deleted.',array('status'=>$status),absint($user_id))){Schema::rollback();return false;}
@@ -145,7 +166,6 @@ final class Repository {
     public static function save( $id, $name, $slug, $schema, $settings, $user_id ) {
         global $wpdb;
         $forms = Schema::table( 'forms' );
-        $revisions = Schema::table( 'form_revisions' );
         $now = current_time( 'mysql' );
         $id = absint( $id );
         $name = sanitize_text_field( $name );
@@ -175,21 +195,34 @@ final class Repository {
             $id = absint( $wpdb->insert_id );
         }
 
-        $version = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(version) FROM %i WHERE form_id=%d', $revisions, $id ) ) + 1; // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Revision numbers are allocated inside the transaction.
-        $inserted_revision = $wpdb->insert( $revisions, array( 'form_id'=>$id, 'version'=>$version, 'schema_json'=>wp_json_encode($schema), 'settings_json'=>wp_json_encode($settings), 'created_by'=>$user_id, 'created_at'=>$now ), array( '%d','%d','%s','%s','%d','%s' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Transactional write to the plugin's custom revision table.
-        if ( ! $inserted_revision ) return self::rollback_error( 'bfcamel_crm_revision_insert', __( 'The form revision could not be created.', 'bfcamel-crm' ) );
-
-        $revision_id = absint( $wpdb->insert_id );
-        if ( false === $wpdb->update( $forms, array( 'current_revision_id'=>$revision_id, 'updated_at'=>$now ), array( 'id'=>$id ), array( '%d','%s' ), array( '%d' ) ) ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Transactional write to the plugin's custom forms table.
-            return self::rollback_error( 'bfcamel_crm_form_update', __( 'The form could not be updated.', 'bfcamel-crm' ) );
-        }
-        /* translators: %d: form revision number. */
-        if ( ! Schema::log( 'form', $id, 'revision_published', sprintf( __( 'Form revision %d published.', 'bfcamel-crm' ), $version ), array( 'revision_id'=>$revision_id, 'version'=>$version ), $user_id ) ) {
-            return self::rollback_error( 'bfcamel_crm_form_update', __( 'The form could not be updated.', 'bfcamel-crm' ) );
+        $published = self::publish_revision( $id, $schema, $settings, $user_id, $now );
+        if ( is_wp_error( $published ) ) {
+            Schema::rollback();
+            return $published;
         }
         if ( ! Schema::commit() ) return self::rollback_error( 'bfcamel_crm_form_update', __( 'The form could not be updated.', 'bfcamel-crm' ) );
         self::clear_form_cache( $id, $slug, $previous_form ? $previous_form->slug : '' );
         return $id;
+    }
+
+    /** Append a revision and advance the pointer while the caller holds the form lock. */
+    public static function publish_revision( $id, $schema, $settings, $user_id, $now ) {
+        global $wpdb;
+        $revisions = Schema::table( 'form_revisions' );
+        $forms = Schema::table( 'forms' );
+        $version = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(version) FROM %i WHERE form_id=%d', $revisions, $id ) ) + 1; // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Revision numbers are allocated inside the transaction.
+        $inserted_revision = $wpdb->insert( $revisions, array( 'form_id'=>$id, 'version'=>$version, 'schema_json'=>wp_json_encode($schema), 'settings_json'=>wp_json_encode($settings), 'created_by'=>$user_id, 'created_at'=>$now ), array( '%d','%d','%s','%s','%d','%s' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Transactional write to the plugin's custom revision table.
+        if ( ! $inserted_revision ) return new \WP_Error( 'bfcamel_crm_revision_insert', __( 'The form revision could not be created.', 'bfcamel-crm' ) );
+
+        $revision_id = absint( $wpdb->insert_id );
+        if ( false === $wpdb->update( $forms, array( 'current_revision_id'=>$revision_id, 'updated_at'=>$now ), array( 'id'=>$id ), array( '%d','%s' ), array( '%d' ) ) ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Transactional write to the plugin's custom forms table.
+            return new \WP_Error( 'bfcamel_crm_form_update', __( 'The form could not be updated.', 'bfcamel-crm' ) );
+        }
+        /* translators: %d: form revision number. */
+        if ( ! Schema::log( 'form', $id, 'revision_published', sprintf( __( 'Form revision %d published.', 'bfcamel-crm' ), $version ), array( 'revision_id'=>$revision_id, 'version'=>$version ), $user_id ) ) {
+            return new \WP_Error( 'bfcamel_crm_form_update', __( 'The form could not be updated.', 'bfcamel-crm' ) );
+        }
+        return $revision_id;
     }
 
     public static function decode_schema( $revision ) { if(!$revision)return array();$decoded=json_decode((string)$revision->schema_json,true);return is_array($decoded)?$decoded:array(); }
@@ -213,7 +246,7 @@ final class Repository {
         );
     }
 
-    private static function sanitize_schema( $schema ) {
+    public static function sanitize_schema( $schema, $validate_consents = true ) {
         if(!is_array($schema))return new \WP_Error('bfcamel_crm_schema_invalid',__( 'The form schema is invalid.', 'bfcamel-crm' ));
         $allowed_types=array('text','email','tel','number','date','textarea','select','radio','checkbox','hidden','consent_personal_data','consent_marketing','html');
         $allowed_mappings=array('submission_only','contact.name','contact.email','contact.phone','contact.organization','contact.custom');$allowed_widths=array('100','50','33','25');$result=array();$names=array();
@@ -230,7 +263,7 @@ final class Repository {
             $classes=array_filter(array_map('sanitize_html_class',preg_split('/\s+/',(string)($field['css_class']??''))));
             $result[]=array('name'=>$name,'type'=>$type,'label'=>$label,'required'=>!empty($field['required']),'width'=>$width,'placeholder'=>sanitize_text_field($field['placeholder']??''),'mapping'=>$mapping,'custom_key'=>sanitize_key($field['custom_key']??''),'css_class'=>implode(' ',$classes),'options'=>$options);
         }
-        $policy = self::validate_consents( $result );
+        $policy = $validate_consents ? self::validate_consents( $result ) : true;
         return is_wp_error( $policy ) ? $policy : $result;
     }
 
@@ -249,11 +282,17 @@ final class Repository {
         return true;
     }
 
-    private static function sanitize_settings( $settings ) {
+    public static function sanitize_settings( $settings ) {
         $defaults=self::default_settings();$settings=wp_parse_args(is_array($settings)?$settings:array(),$defaults);$mode=sanitize_key($settings['style_mode']);if('unstyled'===$mode)$mode='theme';if(!in_array($mode,array('theme','default','custom'),true))$mode='default';
         $columns=in_array((string)$settings['columns'],array('1','2'),true)?(string)$settings['columns']:'2';$radius=min(60,max(0,absint($settings['border_radius'])));$status=sanitize_key($settings['default_status']);$priority=sanitize_key($settings['default_priority']);
         if(!WorkflowService::is_valid('status',$status))$status=WorkflowService::default_status();if(!WorkflowService::is_valid('priority',$priority))$priority=WorkflowService::default_priority();
-        return array('purpose_volunteer'=>sanitize_text_field($settings['purpose_volunteer']),'purpose_animal'=>sanitize_text_field($settings['purpose_animal']),'purpose_notice'=>sanitize_text_field($settings['purpose_notice']),'style_mode'=>$mode,'columns'=>$columns,'primary_color'=>sanitize_hex_color($settings['primary_color'])?:$defaults['primary_color'],'text_color'=>sanitize_hex_color($settings['text_color'])?:$defaults['text_color'],'field_bg'=>sanitize_hex_color($settings['field_bg'])?:$defaults['field_bg'],'border_color'=>sanitize_hex_color($settings['border_color'])?:$defaults['border_color'],'button_color'=>sanitize_hex_color($settings['button_color'])?:$defaults['button_color'],'button_text'=>sanitize_hex_color($settings['button_text'])?:$defaults['button_text'],'border_radius'=>(string)$radius,'custom_class'=>sanitize_html_class($settings['custom_class']),'submit_label'=>sanitize_text_field($settings['submit_label']),'success_message'=>sanitize_text_field($settings['success_message']),'error_message'=>sanitize_text_field($settings['error_message']),'default_status'=>$status,'default_priority'=>$priority);
+        $clean = array('purpose_volunteer'=>sanitize_text_field($settings['purpose_volunteer']),'purpose_animal'=>sanitize_text_field($settings['purpose_animal']),'purpose_notice'=>sanitize_text_field($settings['purpose_notice']),'style_mode'=>$mode,'columns'=>$columns,'primary_color'=>sanitize_hex_color($settings['primary_color'])?:$defaults['primary_color'],'text_color'=>sanitize_hex_color($settings['text_color'])?:$defaults['text_color'],'field_bg'=>sanitize_hex_color($settings['field_bg'])?:$defaults['field_bg'],'border_color'=>sanitize_hex_color($settings['border_color'])?:$defaults['border_color'],'button_color'=>sanitize_hex_color($settings['button_color'])?:$defaults['button_color'],'button_text'=>sanitize_hex_color($settings['button_text'])?:$defaults['button_text'],'border_radius'=>(string)$radius,'custom_class'=>sanitize_html_class($settings['custom_class']),'submit_label'=>sanitize_text_field($settings['submit_label']),'success_message'=>sanitize_text_field($settings['success_message']),'error_message'=>sanitize_text_field($settings['error_message']),'default_status'=>$status,'default_priority'=>$priority);
+        foreach ( array( 'display_title_field', 'display_excerpt_field' ) as $key ) {
+            if ( array_key_exists( $key, $settings ) ) {
+                $clean[ $key ] = sanitize_key( $settings[ $key ] );
+            }
+        }
+        return $clean;
     }
 
     private static function rollback_error( $code, $message ) {
@@ -264,7 +303,7 @@ final class Repository {
         return new \WP_Error( $code, $message );
     }
 
-    private static function clear_form_cache( $id, $slug = '', $old_slug = '' ) {
+    public static function clear_form_cache( $id, $slug = '', $old_slug = '' ) {
         wp_cache_delete( 'forms:all:0', self::CACHE_GROUP );
         wp_cache_delete( 'forms:all:1', self::CACHE_GROUP );
         wp_cache_delete( 'form:id:' . absint( $id ), self::CACHE_GROUP );

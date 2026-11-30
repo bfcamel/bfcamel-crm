@@ -78,6 +78,10 @@ final class Privacy {
                 array( 'name' => __( 'IP address', 'bfcamel-crm' ), 'value' => $submission->source_ip ),
                 array( 'name' => __( 'Browser information', 'bfcamel-crm' ), 'value' => $submission->user_agent ),
             );
+            if ( '' !== (string) $submission->next_action_label ) {
+                $items[] = array( 'name' => __( 'Next action', 'bfcamel-crm' ), 'value' => $submission->next_action_label );
+                $items[] = array( 'name' => __( 'Due date', 'bfcamel-crm' ), 'value' => $submission->next_action_due_on );
+            }
             foreach ( $payload as $key => $value ) {
                 $items[] = array( 'name' => (string) $key, 'value' => $this->export_value( $value ) );
             }
@@ -331,13 +335,15 @@ final class Privacy {
 
     private function scrub_submission( $submission ) {
         global $wpdb;
-        $payload = json_decode( (string) $submission->payload_json, true );
+        $current = \BfCamel\CRM\CRM\SubmissionService::get( $submission->id, true );
+        if ( ! $current ) return false;
+        $payload = json_decode( (string) $current->payload_json, true );
         $payload = is_array( $payload ) ? array_map( array( $this, 'empty_value' ), $payload ) : array();
         $updated = $wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Privacy erasure must update current custom-table data.
             Schema::table( 'submissions' ),
-            array( 'payload_json' => wp_json_encode( $payload ), 'source_url' => '', 'source_ip' => '', 'user_agent' => '' ),
+            array( 'payload_json' => wp_json_encode( $payload ), 'source_url' => '', 'source_ip' => '', 'user_agent' => '', 'next_action_label' => '', 'next_action_due_on' => null, 'next_action_version' => (int) $current->next_action_version + 1 ),
             array( 'id' => absint( $submission->id ) ),
-            array( '%s', '%s', '%s', '%s' ),
+            array( '%s', '%s', '%s', '%s', '%s', '%s', '%d' ),
             array( '%d' )
         );
         if ( false === $updated || false === NoteService::delete_for_entity( 'submission', $submission->id ) ) {

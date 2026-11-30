@@ -51,7 +51,7 @@ final class ConsentService {
         return $missing;
     }
 
-    public static function capture_from_submission( $submission_id, $contact_id, $form_id, $revision_id, $schema, $payload, $source ) {
+    public static function capture_from_submission( $submission_id, $contact_id, $form_id, $revision_id, $schema, $payload, $source, $documents = null ) {
         $choices = array();
 
         foreach ( (array) $schema as $field ) {
@@ -74,7 +74,7 @@ final class ConsentService {
         }
 
         foreach ( $choices as $consent_type => $choice ) {
-            $evidence              = self::document_snapshot( $consent_type, $choice['field'] );
+            $evidence              = self::document_snapshot( $consent_type, $choice['field'], $documents );
             foreach ( $evidence['documents'] as $doc ) {
                 if ( empty( $doc['archive_id'] ) ) return false;
             }
@@ -234,8 +234,8 @@ final class ConsentService {
         );
     }
 
-    private static function document_snapshot( $consent_type, $field = array() ) {
-        $documents = get_option( 'bfcamel_crm_legal_documents', array() );
+    private static function document_snapshot( $consent_type, $field = array(), $documents = null ) {
+        if ( null === $documents ) $documents = get_option( 'bfcamel_crm_legal_documents', array() );
         $snapshot  = array(
             'field_text'           => sanitize_textarea_field( $field['label'] ?? '' ),
             'documents_configured' => true,

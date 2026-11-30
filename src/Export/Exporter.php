@@ -162,7 +162,7 @@ final class Exporter {
         }
         sort( $payload_keys );
 
-        $headers = array( 'ID', 'UUID', __( 'Form', 'bfcamel-crm' ), __( 'Contact', 'bfcamel-crm' ), __( 'Status', 'bfcamel-crm' ), __( 'Priority', 'bfcamel-crm' ), __( 'Responsible', 'bfcamel-crm' ), __( 'Tags', 'bfcamel-crm' ), __( 'Received', 'bfcamel-crm' ), __( 'Source URL', 'bfcamel-crm' ) );
+        $headers = array( 'ID', 'UUID', __( 'Form', 'bfcamel-crm' ), __( 'Contact', 'bfcamel-crm' ), __( 'Status', 'bfcamel-crm' ), __( 'Priority', 'bfcamel-crm' ), __( 'Responsible', 'bfcamel-crm' ), __( 'Tags', 'bfcamel-crm' ), __( 'Received', 'bfcamel-crm' ), __( 'Source URL', 'bfcamel-crm' ), __( 'Next action', 'bfcamel-crm' ), __( 'Due date', 'bfcamel-crm' ) );
         foreach ( $payload_keys as $key ) {
             /* translators: %s: form field key. */
             $headers[] = sprintf( __( 'Field: %s', 'bfcamel-crm' ), $key );
@@ -170,14 +170,14 @@ final class Exporter {
 
         $rows = array();
         foreach ( $items as $item ) {
-            $row = array( $item->id, $item->submission_uuid, $item->form_name, $item->contact_name, SubmissionService::status_label( $item->status ), SubmissionService::priority_label( $item->priority ), $item->assignee_name, $item->tag_names, $item->submitted_at, $item->source_url );
+            $row = array( $item->id, $item->submission_uuid, $item->form_name, $item->contact_name, SubmissionService::status_label( $item->status ), SubmissionService::priority_label( $item->priority ), $item->assignee_name, $item->tag_names, $item->submitted_at, $item->source_url, $item->next_action_label, $item->next_action_due_on );
             foreach ( $payload_keys as $key ) {
                 $value = $payloads[ $item->id ][ $key ] ?? '';
                 $row[] = is_array( $value ) ? implode( ', ', array_map( 'strval', $value ) ) : (string) $value;
             }
             $rows[] = $row;
         }
-        $keys = array_merge( array( 'id','uuid','form','contact','status','priority','owner','tags','received','source' ), array_map( static function( $key ) { return 'field:' . $key; }, $payload_keys ) );
+        $keys = array_merge( array( 'id','uuid','form','contact','status','priority','owner','tags','received','source','next_action','due_on' ), array_map( static function( $key ) { return 'field:' . $key; }, $payload_keys ) );
         return array( $headers, $rows, $keys );
     }
 
@@ -192,6 +192,8 @@ final class Exporter {
             'tag_id'      => Request::get_id( 'tag_id' ),
             'date_from'   => Request::get_text( 'date_from' ),
             'date_to'     => Request::get_text( 'date_to' ),
+            'overdue'     => '1' === Request::get_text( 'overdue' ) ? '1' : '',
+            'sort'        => Request::get_key( 'sort' ),
         );
     }
 

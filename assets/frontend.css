@@ -23,3 +23,10 @@
 @media(prefers-reduced-motion:reduce){.bfcamel-form *,.bfcamel-form *::before,.bfcamel-form *::after{transition:none!important;scroll-behavior:auto!important}}
 
 .bfcamel-crm-consent-label .bfcamel-crm-required { color: #b32d2e; }
+
+.bfcamel-crm-form-document{margin:0;padding:16px;font-family:system-ui,sans-serif}
+.bfcamel-form-shell{container-type:inline-size}
+.bfcamel-form-shell .bfcamel-label,.bfcamel-form-shell .bfcamel-option,.bfcamel-form-shell .bfcamel-consent-label{overflow-wrap:anywhere}
+.bfcamel-crm-field-error{margin:5px 0 0;color:#9a2424;font-size:.9em}
+.bfcamel-form [aria-invalid=true]{outline:2px solid #b32d2e;outline-offset:2px}
+@container (max-width:600px){.bfcamel-form-grid>.bfcamel-field{grid-column:span 12}}

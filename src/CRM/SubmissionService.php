@@ -61,15 +61,27 @@ final class SubmissionService {
         $date_to = isset( $filters['date_to'] ) ? self::date_value( $filters['date_to'] ) : '';
         if ( $date_to ) { $where[] = 's.submitted_at <= %s'; $args[] = $date_to . ' 23:59:59'; }
         $view = sanitize_key( $filters['view'] ?? '' );
+        $today = current_time( 'Y-m-d' );
         if ( 'attention' === $view ) {
             $where[] = Notifications::open_sql();
-            $where[] = '(s.assigned_to=0 OR s.status=%s OR s.contact_sync_status=%s)';
-            $args[] = WorkflowService::default_status(); $args[] = 'conflict';
+            $where[] = '(s.assigned_to=0 OR s.status=%s OR s.contact_sync_status=%s OR s.next_action_due_on<%s)';
+            $args[] = WorkflowService::default_status();
+            $args[] = 'conflict';
+            $args[] = $today;
         } elseif ( 'mine' === $view ) {
             $where[] = 's.assigned_to=%d'; $args[] = get_current_user_id();
             $where[] = Notifications::open_sql();
         }
+        if ( ! empty( $filters['overdue'] ) ) {
+            $where[] = Notifications::open_sql();
+            $where[] = 's.next_action_due_on<%s';
+            $args[] = $today;
+        }
         $order = 's.submitted_at DESC,s.id DESC';
+        if ( 'due' === ( $filters['sort'] ?? '' ) ) {
+            $where[] = Notifications::open_sql();
+            $order = 's.next_action_due_on IS NULL,s.next_action_due_on ASC,' . $order;
+        }
         $where_sql = implode( ' AND ', $where );
         $base_from = $wpdb->prepare( 'FROM %i s LEFT JOIN %i f ON f.id=s.form_id LEFT JOIN %i c ON c.id=s.contact_id LEFT JOIN %i u ON u.ID=s.assigned_to', $submissions, $forms, $contacts, $users );
         $total = (int) $wpdb->get_var( self::prepare_sql( "SELECT COUNT(*) {$base_from} WHERE {$where_sql}", $args ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Identifiers are prepared with %i; WHERE fragments are fixed and values are prepared by prepare_sql().
@@ -80,7 +92,7 @@ final class SubmissionService {
         return array( 'rows'=>$rows,'total'=>$total,'page'=>$page,'per_page'=>$per_page,'total_pages'=>max( 1, (int) ceil( $total / $per_page ) ) );
     }
 
-    public static function bulk_apply( $submission_ids, $action, $value, $user_id ) {
+    public static function bulk_apply( $submission_ids, $action, $value, $user_id, &$skipped = null ) {
         global $wpdb;
         $ids = array_values( array_unique( array_filter( array_map( 'absint', (array) $submission_ids ) ) ) );
         if ( ! $ids ) return new \WP_Error( 'bfcamel_crm_bulk_empty', __( 'Select at least one submission.', 'bfcamel-crm' ) );
@@ -96,13 +108,23 @@ final class SubmissionService {
         if ( ! in_array( $action, array( 'status','priority','assigned_to','add_tags','remove_tags' ), true ) ) return new \WP_Error( 'bfcamel_crm_bulk_action', __( 'Choose a bulk action.', 'bfcamel-crm' ) );
         if ( ! Schema::begin_transaction() ) return new \WP_Error( 'bfcamel_crm_bulk_transaction', __( 'Could not start a database transaction.', 'bfcamel-crm' ) );
         $old_priorities = array();
+        $skipped = array();
+        sort( $ids, SORT_NUMERIC );
         foreach ( $ids as $id ) {
             $current = self::get( $id, true );
             if ( $current ) $old_priorities[ $id ] = $current->priority;
             if ( ! $current ) { Schema::rollback(); return new \WP_Error( 'bfcamel_crm_bulk_missing', __( 'One of the selected submissions no longer exists.', 'bfcamel-crm' ) ); }
             if ( 'status' === $action ) {
                 $new = sanitize_key( $value );
-                if ( (string) $current->status !== $new && ( false === $wpdb->update( Schema::table('submissions'), array('status'=>$new), array('id'=>$id), array('%s'), array('%d') ) || ! Schema::log('submission',$id,'status_changed','Submission status changed.',array('from'=>$current->status,'to'=>$new),$user_id) ) ) { Schema::rollback(); return new \WP_Error('bfcamel_crm_bulk_failed',__( 'Could not update selected submissions.', 'bfcamel-crm' )); } // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Transactional workflow update requires current custom-table state.
+                $changed = self::transition( $current, $new, $user_id );
+                if ( is_wp_error( $changed ) ) {
+                    if ( 'bfcamel_crm_open_action' === $changed->get_error_code() ) {
+                        $skipped[] = $id;
+                        continue;
+                    }
+                    Schema::rollback();
+                    return $changed;
+                }
             } elseif ( 'priority' === $action ) {
                 $new = sanitize_key( $value );
                 $old = $current->priority ?: WorkflowService::default_priority();
@@ -121,7 +143,7 @@ final class SubmissionService {
         }
         if ( ! Schema::commit() ) { Schema::rollback(); return new \WP_Error('bfcamel_crm_bulk_commit',__( 'Could not update selected submissions.', 'bfcamel-crm' )); }
         if ( 'priority' === $action ) foreach ( $ids as $id ) do_action( 'bfcamel_crm_submission_updated', $id, $old_priorities[ $id ] ?? '' );
-        return count( $ids );
+        return count( $ids ) - count( $skipped );
     }
 
     public static function delete_permanently( $submission_id ) {
@@ -177,13 +199,18 @@ final class SubmissionService {
         $title = ( $row->form_name ?? '' ) ?: __( 'Submission', 'bfcamel-crm' );
         $person = $row->contact_name ?? ''; $preview = '';
         $payload = json_decode( (string) $row->payload_json, true );
-        $schema = Repository::decode_schema( Repository::get_revision( $row->revision_id ) );
+        $revision = Repository::get_revision( $row->revision_id );
+        $schema = Repository::decode_schema( $revision );
+        $settings = Repository::decode_settings( $revision );
         foreach ( $schema as $field ) {
-            $value = $payload[ $field['name'] ?? '' ] ?? '';
+            $name = $field['name'] ?? '';
+            $value = $payload[ $name ] ?? '';
             if ( ! is_scalar( $value ) || '' === trim( (string) $value ) ) continue;
             if ( ! $person && 'contact.name' === ( $field['mapping'] ?? '' ) ) $person = (string) $value;
-            if ( in_array( $field['name'] ?? '', array( 'subject', 'topic', 'title' ), true ) && 'text' === ( $field['type'] ?? '' ) ) $title = (string) $value;
-            if ( ! $preview && 'textarea' === ( $field['type'] ?? '' ) ) $preview = (string) $value;
+            $legacy_title = ! array_key_exists( 'display_title_field', $settings ) && in_array( $name, array( 'subject', 'topic', 'title' ), true ) && 'text' === ( $field['type'] ?? '' );
+            if ( $legacy_title || $name === ( $settings['display_title_field'] ?? '' ) ) $title = (string) $value;
+            $legacy_excerpt = ! array_key_exists( 'display_excerpt_field', $settings ) && ! $preview && 'textarea' === ( $field['type'] ?? '' );
+            if ( $legacy_excerpt || $name === ( $settings['display_excerpt_field'] ?? '' ) ) $preview = (string) $value;
         }
         return array( 'title' => wp_html_excerpt( wp_strip_all_tags( $title ), 100, '…' ), 'person' => $person, 'preview' => wp_html_excerpt( wp_strip_all_tags( $preview ), 150, '…' ) );
     }
@@ -198,28 +225,105 @@ final class SubmissionService {
             return new \WP_Error( 'bfcamel_crm_already_claimed', __( 'This submission is closed or already has another owner.', 'bfcamel-crm' ) );
         }
         if ( (int) $row->assigned_to === (int) $user_id ) { Schema::rollback(); return true; }
-        $data = array( 'assigned_to' => $user_id ); $formats = array( '%d' );
-        $status = Notifications::settings()['working_status'] ?? 'in_progress';
-        if ( isset( self::statuses()[ $status ] ) && ! in_array( $status, Notifications::closed_statuses(), true ) ) { $data['status'] = $status; $formats[] = '%s'; }
-        $ok = false !== $wpdb->update( Schema::table( 'submissions' ), $data, array( 'id' => $submission_id ), $formats, array( '%d' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Row lock makes taking ownership atomic across staff members.
+        $data = array( 'assigned_to' => $user_id );
+        $ok = false !== $wpdb->update( Schema::table( 'submissions' ), $data, array( 'id' => $submission_id ), array( '%d' ), array( '%d' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Row lock makes taking ownership atomic across staff members.
         $ok = $ok && Schema::log( 'submission', $submission_id, 'assignee_changed', 'Submission assignee changed.', array( 'from' => 0, 'to' => $user_id ), $user_id );
-        if ( isset( $data['status'] ) && $row->status !== $data['status'] ) $ok = $ok && Schema::log( 'submission', $submission_id, 'status_changed', 'Submission status changed.', array( 'from' => $row->status, 'to' => $data['status'] ), $user_id );
+        $status = Notifications::settings()['working_status'] ?? 'in_progress';
+        if ( $ok && 'conflict' !== $row->contact_sync_status && isset( self::statuses()[ $status ] ) && ! in_array( $status, Notifications::closed_statuses(), true ) ) {
+            $ok = true === self::transition( $row, $status, $user_id );
+        }
         if ( ! $ok || ! Schema::commit() ) { Schema::rollback(); return new \WP_Error( 'bfcamel_crm_claim_failed', __( 'Could not update selected submissions.', 'bfcamel-crm' ) ); }
         return true;
     }
 
-    public static function complete( $submission_id, $user_id ) {
-        global $wpdb;
+    public static function complete( $submission_id, $user_id, $confirmed_action_version = null ) {
         $closed = Notifications::closed_statuses();
         if ( ! $closed || ! user_can( $user_id, 'bfcamel_crm_edit_submissions' ) || ! user_can( $user_id, 'bfcamel_crm_view_submissions' ) || ! Schema::is_current() ) return new \WP_Error( 'bfcamel_crm_complete_permission', __( 'You do not have permission to access this page.', 'bfcamel-crm' ) );
         if ( ! Schema::begin_transaction() ) return new \WP_Error( 'bfcamel_crm_complete_transaction', __( 'Could not start a database transaction.', 'bfcamel-crm' ) );
         $row = self::get( $submission_id, true );
         if ( ! $row || (int) $row->assigned_to !== (int) $user_id ) { Schema::rollback(); return new \WP_Error( 'bfcamel_crm_complete_owner', __( 'Only the current owner can complete this submission.', 'bfcamel-crm' ) ); }
         if ( Notifications::is_closed( $row ) ) { Schema::rollback(); return true; }
-        $ok = false !== $wpdb->update( Schema::table( 'submissions' ), array( 'status' => $closed[0] ), array( 'id' => $submission_id ), array( '%s' ), array( '%d' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Complete under the same ownership row lock.
-        $ok = $ok && Schema::log( 'submission', $submission_id, 'status_changed', 'Submission status changed.', array( 'from' => $row->status, 'to' => $closed[0] ), $user_id );
-        if ( ! $ok || ! Schema::commit() ) { Schema::rollback(); return new \WP_Error( 'bfcamel_crm_complete_failed', __( 'Could not update selected submissions.', 'bfcamel-crm' ) ); }
+        $changed = self::transition( $row, $closed[0], $user_id, $confirmed_action_version );
+        if ( is_wp_error( $changed ) ) {
+            Schema::rollback();
+            return $changed;
+        }
+        if ( ! Schema::commit() ) { Schema::rollback(); return new \WP_Error( 'bfcamel_crm_complete_failed', __( 'Could not update selected submissions.', 'bfcamel-crm' ) ); }
         return true;
+    }
+
+    /** Apply a stage change to a submission already locked by the caller. */
+    public static function transition( $row, $status, $actor, $confirmed_action_version = null ) {
+        global $wpdb;
+        if ( $row->status === $status ) return true;
+
+        if ( in_array( $status, Notifications::closed_statuses(), true ) && '' !== (string) $row->next_action_label ) {
+            if ( (int) $row->next_action_version !== $confirmed_action_version ) {
+                return new \WP_Error( 'bfcamel_crm_open_action', __( 'Review and confirm the scheduled action before closing this submission.', 'bfcamel-crm' ) );
+            }
+            if ( ! self::write_next_action( $row, 'cancel', '', null, $actor ) ) return self::action_error();
+        }
+        $updated = $wpdb->update( Schema::table( 'submissions' ), array( 'status' => $status ), array( 'id' => (int) $row->id ), array( '%s' ), array( '%d' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Stage changes must be atomic with their history.
+        if ( false === $updated || ! Schema::log( 'submission', $row->id, 'status_changed', 'Submission status changed.', array( 'from' => $row->status, 'to' => $status ), $actor ) ) {
+            return new \WP_Error( 'bfcamel_crm_transition_failed', __( 'Could not update selected submissions.', 'bfcamel-crm' ) );
+        }
+        return true;
+    }
+
+    public static function update_next_action( $id, $actor, $version, $operation, $label = '', $date = '' ) {
+        if ( ! Schema::is_current() || ! user_can( $actor, 'bfcamel_crm_edit_submissions' ) || ! user_can( $actor, 'bfcamel_crm_view_submissions' ) ) {
+            return new \WP_Error( 'bfcamel_crm_action_permission', __( 'You do not have permission to access this page.', 'bfcamel-crm' ) );
+        }
+        if ( ! in_array( $operation, array( 'save', 'done', 'cancel' ), true ) ) return self::action_error();
+        if ( 'save' === $operation ) {
+            $label = sanitize_text_field( $label );
+            $date = self::date_value( $date );
+            if ( '' === $label || '' === $date || $label !== wp_html_excerpt( $label, 190, '' ) ) {
+                return new \WP_Error( 'bfcamel_crm_action_input', __( 'Enter an action of up to 190 characters and a valid due date.', 'bfcamel-crm' ) );
+            }
+        } else {
+            $label = '';
+            $date = null;
+        }
+        if ( ! Schema::begin_transaction() ) return self::action_error();
+        $row = self::get( $id, true );
+        if ( ! $row ) {
+            Schema::rollback();
+            return new \WP_Error( 'bfcamel_crm_action_missing', __( 'Submission not found.', 'bfcamel-crm' ) );
+        }
+        if ( $row->next_action_label === $label && $row->next_action_due_on === $date ) {
+            Schema::rollback();
+            return true;
+        }
+        if ( Notifications::is_closed( $row ) || ! (int) $row->assigned_to || (int) $row->next_action_version !== $version ) {
+            Schema::rollback();
+            return new \WP_Error( 'bfcamel_crm_action_conflict', __( 'The submission or scheduled action changed. Open the current card and try again.', 'bfcamel-crm' ) );
+        }
+        if ( ! self::write_next_action( $row, $operation, $label, $date, $actor ) || ! Schema::commit() ) {
+            Schema::rollback();
+            return self::action_error();
+        }
+        return true;
+    }
+
+    private static function write_next_action( $row, $operation, $label, $date, $actor ) {
+        global $wpdb;
+        $event = array(
+            'save' => '' !== (string) $row->next_action_label ? 'next_action_changed' : 'next_action_scheduled',
+            'done' => 'next_action_completed',
+            'cancel' => 'next_action_cancelled',
+        );
+        $values = array( 'next_action_label' => $label, 'next_action_due_on' => $date, 'next_action_version' => (int) $row->next_action_version + 1 );
+        $updated = $wpdb->update( Schema::table( 'submissions' ), $values, array( 'id' => (int) $row->id ), array( '%s', '%s', '%d' ), array( '%d' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The caller holds the submission lock.
+        return false !== $updated && Schema::log( 'submission', $row->id, $event[ $operation ], '', array( 'from_due_on' => $row->next_action_due_on, 'to_due_on' => $date ), $actor );
+    }
+
+    private static function action_error() {
+        return new \WP_Error( 'bfcamel_crm_action_failed', __( 'The next action could not be updated.', 'bfcamel-crm' ) );
+    }
+
+    public static function is_overdue( $row ) {
+        return ! empty( $row->next_action_due_on ) && $row->next_action_due_on < current_time( 'Y-m-d' ) && ! Notifications::is_closed( $row );
     }
 
     public static function all_for_export( $filters = array() ) {
@@ -259,7 +363,11 @@ final class SubmissionService {
 
     public static function status_label( $status ) { return WorkflowService::label( 'status', $status ); }
     public static function priority_label( $priority ) { return WorkflowService::label( 'priority', $priority ); }
-    private static function date_value( $value ) { $value=sanitize_text_field((string)$value); return preg_match('/^\d{4}-\d{2}-\d{2}$/',$value)?$value:''; }
+    private static function date_value( $value ) {
+        $date = sanitize_text_field( (string) $value );
+        if ( ! preg_match( '/^(\d{4})-(\d{2})-(\d{2})$/D', $date, $parts ) ) return '';
+        return (int) $parts[1] >= 1000 && checkdate( (int) $parts[2], (int) $parts[3], (int) $parts[1] ) ? $date : '';
+    }
     private static function prepare_sql( $sql, $args ) { global $wpdb; return $args ? $wpdb->prepare($sql,$args) : $sql; } // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Callers provide only fixed SQL fragments and a complete placeholder argument list.
 }
 
