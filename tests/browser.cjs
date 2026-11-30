@@ -120,9 +120,10 @@ async function checkSidebar(page) {
   await preview.locator('form [name="test_preview"]').waitFor({state: 'attached'});
   if (await preview.locator('[name="submission_token"]').count()) throw new Error('Draft preview can send public submissions.');
   await page.selectOption('#bfcamel-crm-preview-size', 'mobile');
-  await page.locator('.bfcamel-crm-preview-frame.is-mobile').waitFor();
+  await page.waitForFunction(() => document.querySelector('.bfcamel-crm-preview-frame').getBoundingClientRect().width <= 360);
   const mobileWidth = await preview.locator('body').evaluate(body => body.ownerDocument.defaultView.innerWidth);
   await page.selectOption('#bfcamel-crm-preview-size', 'desktop');
+  await page.waitForFunction(() => document.querySelector('.bfcamel-crm-preview-frame').getBoundingClientRect().width > 760);
   const desktopWidth = await preview.locator('body').evaluate(body => body.ownerDocument.defaultView.innerWidth);
   if (mobileWidth > 360 || desktopWidth <= 760) throw new Error('Draft preview widths do not cover both layouts.');
   await preview.locator('[name="fields[contact_name]"]').fill('Preview visitor');

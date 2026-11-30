@@ -384,6 +384,7 @@
     }
 
     var pending = false;
+    var previewSize = document.getElementById('bfcamel-crm-preview-size');
     editor.addEventListener('change', function (event) { if (event.target !== previewSize) dirty = true; });
     editor.addEventListener('input', function (event) { if (event.target !== previewSize) dirty = true; });
     editor.addEventListener('submit', function (event) {
@@ -425,13 +426,6 @@
     });
 
     var previewSize = document.getElementById('bfcamel-crm-preview-size');
-    if (previewSize) {
-      var previewFrame = document.querySelector('.bfcamel-crm-preview-frame');
-      previewSize.addEventListener('change', function () {
-        previewFrame.classList.toggle('is-mobile', previewSize.value === 'mobile');
-      });
-    }
-
     render();
   });
 })();

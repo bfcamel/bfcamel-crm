@@ -821,7 +821,7 @@
 
 .bfcamel-crm-draft-actions{margin:0 0 16px}
 .bfcamel-crm-admin .bfcamel-crm-preview-frame{display:block;width:100%;max-width:980px;height:540px;border:1px solid #dcdcde;border-radius:8px;background:#fff;margin-inline:auto}
-.bfcamel-crm-admin .bfcamel-crm-preview-frame.is-mobile{max-width:360px}
+#bfcamel-crm-form-preview:has(#bfcamel-crm-preview-size option[value=mobile]:checked) .bfcamel-crm-preview-frame{max-width:360px}
 .bfcamel-crm-admin .bfcamel-crm-builder-grid[hidden]{display:none}
 .bfcamel-crm-admin .bfcamel-crm-field-toggle{text-align:start;overflow-wrap:anywhere;font-weight:600}
 .bfcamel-crm-builder-advanced{grid-column:1/-1}
