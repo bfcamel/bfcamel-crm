@@ -67,7 +67,20 @@ jobs:
         with:
           php-version: '8.3'
           extensions: mysqli, mbstring, zip
-          tools: wp-cli
+      - name: Install verified WP-CLI
+        env:
+          WP_CLI_VERSION: '2.12.0'
+          WP_CLI_SHA256: ce34ddd838f7351d6759068d09793f26755463b4a4610a5a5c0a97b68220d85c
+        run: |
+          wp_cli_dir="$RUNNER_TEMP/wp-cli-bin"
+          mkdir -p "$wp_cli_dir"
+          curl --fail --silent --show-error --location --retry 4 --retry-all-errors \
+            --output "$wp_cli_dir/wp" \
+            "https://github.com/wp-cli/wp-cli/releases/download/v${WP_CLI_VERSION}/wp-cli-${WP_CLI_VERSION}.phar"
+          printf '%s  %s\n' "$WP_CLI_SHA256" "$wp_cli_dir/wp" | sha256sum --check
+          chmod +x "$wp_cli_dir/wp"
+          "$wp_cli_dir/wp" --version
+          echo "$wp_cli_dir" >> "$GITHUB_PATH"
       - name: Configure isolated test paths
         run: |
           echo "WP_PATH=$RUNNER_TEMP/bfcamel-wordpress" >> "$GITHUB_ENV"
