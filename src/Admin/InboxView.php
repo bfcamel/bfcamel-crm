@@ -13,18 +13,19 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 final class InboxView {
     public static function list_url( $filters = array(), $page = 1 ) {
         $args = array( 'page' => 'bfcamel-crm-submissions', 's' => rawurlencode( $filters['search'] ?? '' ), 'paged' => max( 1, absint( $page ) ) );
-        foreach ( array( 'view', 'status', 'priority', 'assigned_to', 'form_id', 'tag_id', 'date_from', 'date_to' ) as $key ) if ( isset( $filters[ $key ] ) && '' !== (string) $filters[ $key ] ) $args[ $key ] = rawurlencode( (string) $filters[ $key ] );
+        foreach ( array( 'view', 'status', 'priority', 'assigned_to', 'form_id', 'tag_id', 'date_from', 'date_to', 'overdue', 'sort' ) as $key ) if ( isset( $filters[ $key ] ) && '' !== (string) $filters[ $key ] ) $args[ $key ] = rawurlencode( (string) $filters[ $key ] );
         return add_query_arg( $args, admin_url( 'admin.php' ) );
     }
 
     public static function render( $result, $filters ) {
         $view = $filters['view'];
         $can_edit = current_user_can( 'bfcamel_crm_edit_submissions' );
-        $extra = '' !== $filters['status'] || '' !== $filters['priority'] || '' !== $filters['assigned_to'] || $filters['form_id'] || $filters['tag_id'] || $filters['date_from'] || $filters['date_to'];
+        $extra = '' !== $filters['status'] || '' !== $filters['priority'] || '' !== $filters['assigned_to'] || $filters['form_id'] || $filters['tag_id'] || $filters['date_from'] || $filters['date_to'] || $filters['overdue'] || $filters['sort'];
         $list_url = self::list_url( $filters, $result['page'] );
+        $skipped = array_filter( array_map( 'absint', explode( ',', Request::get_text( 'bulk_skipped' ) ) ) );
         ?>
         <div class="wrap bfcamel-crm-admin bfcamel-crm-inbox" data-bfcamel-inbox>
-            <div class="bfcamel-crm-page-title"><div><h1><?php esc_html_e( 'Submissions', 'bfcamel-crm' ); ?></h1><p class="description"><?php esc_html_e( 'Newest submissions first. Highlighted rows are still in the initial status.', 'bfcamel-crm' ); ?></p></div>
+            <div class="bfcamel-crm-page-title"><div><h1><?php esc_html_e( 'Submissions', 'bfcamel-crm' ); ?></h1><p class="description"><?php echo esc_html( 'due' === $filters['sort'] ? __( 'Open submissions ordered by due date.', 'bfcamel-crm' ) : __( 'Newest submissions first. Highlighted rows are still in the initial status.', 'bfcamel-crm' ) ); ?></p></div>
                 <?php if ( current_user_can( 'bfcamel_crm_export_submissions' ) ) : ?><details class="bfcamel-crm-more"><summary><?php esc_html_e( 'More', 'bfcamel-crm' ); ?></summary><div>
                     <?php foreach ( array( 'csv' => __( 'Export CSV', 'bfcamel-crm' ), 'xlsx' => __( 'Export XLSX', 'bfcamel-crm' ) ) as $format => $label ) : $args = array_merge( array( 'action' => 'bfcamel_crm_export', 'type' => 'submissions', 'format' => $format, 's' => $filters['search'] ), array_diff_key( $filters, array( 'search' => true ) ) ); ?>
                     <a href="<?php echo esc_url( wp_nonce_url( add_query_arg( $args, admin_url( 'admin-post.php' ) ), 'bfcamel_crm_export_submissions_' . $format ) ); ?>"><?php echo esc_html( $label ); ?></a>
@@ -43,10 +44,17 @@ final class InboxView {
                     <label><?php esc_html_e( 'Responsible', 'bfcamel-crm' ); ?><select name="assigned_to"><option value=""><?php esc_html_e( 'All responsible employees', 'bfcamel-crm' ); ?></option><option value="0" <?php selected( $filters['assigned_to'], '0' ); ?>><?php esc_html_e( 'Unassigned', 'bfcamel-crm' ); ?></option><?php foreach ( SubmissionService::assignees() as $user ) : ?><option value="<?php echo absint( $user->ID ); ?>" <?php selected( $filters['assigned_to'], (string) $user->ID ); ?>><?php echo esc_html( $user->display_name ); ?></option><?php endforeach; ?></select></label>
                     <label><?php esc_html_e( 'Tag', 'bfcamel-crm' ); ?><select name="tag_id"><option value="0"><?php esc_html_e( 'All tags', 'bfcamel-crm' ); ?></option><?php foreach ( TagService::all( 'submission' ) as $tag ) : ?><option value="<?php echo absint( $tag->id ); ?>" <?php selected( $filters['tag_id'], $tag->id ); ?>><?php echo esc_html( $tag->name ); ?></option><?php endforeach; ?></select></label>
                     <label><?php esc_html_e( 'From', 'bfcamel-crm' ); ?><input type="date" name="date_from" value="<?php echo esc_attr( $filters['date_from'] ); ?>"></label><label><?php esc_html_e( 'To', 'bfcamel-crm' ); ?><input type="date" name="date_to" value="<?php echo esc_attr( $filters['date_to'] ); ?>"></label>
+                    <label><?php esc_html_e( 'Sort by', 'bfcamel-crm' ); ?><select name="sort"><option value=""><?php esc_html_e( 'Newest first', 'bfcamel-crm' ); ?></option><option value="due" <?php selected( $filters['sort'], 'due' ); ?>><?php esc_html_e( 'Due date', 'bfcamel-crm' ); ?></option></select></label>
+                    <label><input type="checkbox" name="overdue" value="1" <?php checked( $filters['overdue'], '1' ); ?>> <?php esc_html_e( 'Overdue', 'bfcamel-crm' ); ?></label>
                     <button class="button" type="submit"><?php esc_html_e( 'Filter', 'bfcamel-crm' ); ?></button><a href="<?php echo esc_url( self::list_url( array( 'view' => $view ) ) ); ?>"><?php esc_html_e( 'Reset', 'bfcamel-crm' ); ?></a>
                 </div></details>
             </form>
             <?php if ( Request::get_flag( 'bulk_updated' ) ) : ?><div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Selected submissions updated.', 'bfcamel-crm' ); ?></p></div><?php endif; ?>
+            <?php if ( $skipped ) : ?><div class="notice notice-warning is-dismissible"><p><?php
+                /* translators: %s: submission numbers skipped during bulk closing. */
+                $message = sprintf( __( 'Review scheduled actions before closing submissions: %s.', 'bfcamel-crm' ), implode( ', ', $skipped ) );
+                echo esc_html( $message );
+            ?></p></div><?php endif; ?>
             <?php if ( Request::get_flag( 'deleted' ) ) : ?><div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Submission deleted permanently.', 'bfcamel-crm' ); ?></p></div><?php endif; ?>
             <div class="bfcamel-crm-inbox-layout"><div class="bfcamel-crm-inbox-list">
                 <?php self::pagination($result,'top'); ?>
@@ -58,21 +66,66 @@ final class InboxView {
                         <input type="text" name="bulk_tags" aria-label="<?php esc_attr_e( 'Tags', 'bfcamel-crm' ); ?>"><button type="submit" class="button"><?php esc_html_e( 'Apply', 'bfcamel-crm' ); ?></button>
                     </div><?php endif; ?>
                     <div class="bfcamel-crm-panel bfcamel-crm-panel--table"><table class="widefat bfcamel-crm-table bfcamel-crm-submissions-table"><thead><tr><?php if ( $can_edit ) : ?><td class="check-column"><input type="checkbox" class="bfcamel-crm-select-all" aria-label="<?php esc_attr_e( 'Select all submissions', 'bfcamel-crm' ); ?>"></td><?php endif; ?><th><?php esc_html_e( 'Request', 'bfcamel-crm' ); ?></th><th><?php esc_html_e( 'Priority', 'bfcamel-crm' ); ?></th><th class="bfcamel-crm-owner-column"><?php esc_html_e( 'Responsible', 'bfcamel-crm' ); ?></th><th><?php esc_html_e( 'Received', 'bfcamel-crm' ); ?></th></tr></thead><tbody>
-                    <?php if ( ! $result['rows'] ) : ?><tr><td colspan="<?php echo $can_edit ? 5 : 4; ?>"><div class="bfcamel-crm-empty"><?php esc_html_e( 'No submissions match this view.', 'bfcamel-crm' ); ?> <a href="<?php echo esc_url( self::list_url( array( 'view' => 'all' ) ) ); ?>"><?php esc_html_e( 'All submissions', 'bfcamel-crm' ); ?></a></div></td></tr><?php endif; ?>
+                    <?php if ( ! $result['rows'] ) : ?>
+                        <tr><td colspan="<?php echo $can_edit ? 5 : 4; ?>"><div class="bfcamel-crm-empty">
+                            <?php if ( $extra || '' !== $filters['search'] ) : ?>
+                                <?php esc_html_e( 'No submissions match these filters.', 'bfcamel-crm' ); ?>
+                                <a href="<?php echo esc_url( self::list_url( array( 'view' => $view ) ) ); ?>"><?php esc_html_e( 'Reset filters', 'bfcamel-crm' ); ?></a>
+                            <?php elseif ( 'attention' === $view ) : ?>
+                                <?php esc_html_e( 'No submissions need attention.', 'bfcamel-crm' ); ?>
+                            <?php elseif ( 'mine' === $view ) : ?>
+                                <?php esc_html_e( 'You have no open submissions assigned to you.', 'bfcamel-crm' ); ?>
+                            <?php elseif ( 1 === $result['page'] ) : ?>
+                                <?php esc_html_e( 'No submissions yet. Requests from your site will appear here.', 'bfcamel-crm' ); ?>
+                                <?php if ( current_user_can( 'bfcamel_crm_manage_forms' ) ) : ?>
+                                    <a href="<?php echo esc_url( admin_url( 'admin.php?page=bfcamel-crm-forms' ) ); ?>"><?php esc_html_e( 'Forms', 'bfcamel-crm' ); ?></a>
+                                <?php endif; ?>
+                            <?php else : ?>
+                                <a href="<?php echo esc_url( self::list_url( $filters ) ); ?>"><?php esc_html_e( 'All submissions', 'bfcamel-crm' ); ?></a>
+                            <?php endif; ?>
+                        </div></td></tr>
+                    <?php endif; ?>
                     <?php foreach ( (array) $result['rows'] as $row ) : $summary = SubmissionService::summary( $row ); $url = add_query_arg( 'bfcamel_return', rawurlencode( $list_url . '#submission-' . absint( $row->id ) ), Notifications::url( $row->id ) ); $level = Notifications::level( $row->priority ); $is_new = $row->status === WorkflowService::default_status(); ?>
-                    <tr data-bfcamel-row-url="<?php echo esc_url( $url ); ?>" data-bfcamel-row-id="<?php echo absint( $row->id ); ?>" class="bfcamel-crm-request-row<?php echo $is_new ? ' is-new' : ''; ?> bfcamel-crm-level-<?php echo esc_attr( $level ); ?>">
+                    <tr id="submission-<?php echo absint( $row->id ); ?>" data-bfcamel-row-url="<?php echo esc_url( $url ); ?>" data-bfcamel-row-id="<?php echo absint( $row->id ); ?>" class="bfcamel-crm-request-row<?php echo $is_new ? ' is-new' : ''; ?> bfcamel-crm-level-<?php echo esc_attr( $level ); ?>">
                         <?php if ( $can_edit ) : ?><th class="check-column"><input type="checkbox" name="submission_ids[]" value="<?php echo absint( $row->id ); ?>" aria-label="<?php echo esc_attr( $summary['title'] ); ?>"></th><?php endif; ?>
                         <td><a class="bfcamel-crm-request-title" data-bfcamel-open="<?php echo absint( $row->id ); ?>" href="<?php echo esc_url( $url ); ?>"><?php echo esc_html( $summary['title'] ); ?></a>
                             <div class="bfcamel-crm-request-person"><?php if ( $row->contact_id && current_user_can( 'bfcamel_crm_manage_contacts' ) ) : ?><a href="<?php echo esc_url( add_query_arg( array( 'page' => 'bfcamel-crm-contacts', 'id' => absint( $row->contact_id ), 'bfcamel_return' => rawurlencode( $list_url ) ), admin_url( 'admin.php' ) ) ); ?>"><?php echo esc_html( $summary['person'] ?: __( 'Open contact', 'bfcamel-crm' ) ); ?> ↗</a><?php else : ?><?php echo esc_html( $summary['person'] ); ?><?php endif; ?></div>
                             <?php if ( $summary['preview'] ) : ?><div class="bfcamel-crm-request-preview"><?php echo esc_html( $summary['preview'] ); ?></div><?php endif; ?>
-                            <div class="bfcamel-crm-request-meta"><span><?php echo esc_html( SubmissionService::status_label( $row->status ) ); ?></span><span>#<?php echo absint( $row->id ); ?></span><a data-bfcamel-open="<?php echo absint( $row->id ); ?>" href="<?php echo esc_url( $url ); ?>"><?php esc_html_e( 'Open submission', 'bfcamel-crm' ); ?> →</a></div>
+                            <?php if ( '' !== (string) $row->next_action_label ) : ?>
+                                <div class="bfcamel-crm-request-action"><?php echo esc_html( $row->next_action_label ); ?>
+                                    <?php if ( $row->next_action_due_on ) : ?> · <time datetime="<?php echo esc_attr( $row->next_action_due_on ); ?>"><?php echo esc_html( mysql2date( get_option( 'date_format' ), $row->next_action_due_on ) ); ?></time><?php endif; ?>
+                                </div>
+                            <?php endif; ?>
+                            <?php if ( 'attention' === $view || SubmissionService::is_overdue( $row ) ) : ?>
+                                <div class="bfcamel-crm-request-reasons"><strong>
+                                    <?php
+                                    $reasons = array();
+                                    if ( 'attention' === $view ) {
+                                        if ( $is_new ) $reasons[] = __( 'New submission', 'bfcamel-crm' );
+                                        if ( ! (int) $row->assigned_to ) $reasons[] = __( 'Unassigned', 'bfcamel-crm' );
+                                        if ( 'conflict' === $row->contact_sync_status ) $reasons[] = __( 'Contact needs review', 'bfcamel-crm' );
+                                    }
+                                    if ( SubmissionService::is_overdue( $row ) ) $reasons[] = __( 'Overdue', 'bfcamel-crm' );
+                                    echo esc_html( implode( ' · ', $reasons ) );
+                                    ?>
+                                </strong></div>
+                            <?php endif; ?>
+                            <div class="bfcamel-crm-request-meta"><span><?php echo esc_html( SubmissionService::status_label( $row->status ) ); ?></span><span>#<?php echo absint( $row->id ); ?></span><a data-bfcamel-open="<?php echo absint( $row->id ); ?>" href="<?php echo esc_url( $url ); ?>"><?php esc_html_e( 'Open submission', 'bfcamel-crm' ); ?> →</a><button type="button" class="button-link bfcamel-crm-preview-open" data-bfcamel-preview-url="<?php echo esc_url( $url ); ?>" aria-controls="bfcamel-crm-submission-preview" aria-expanded="false" hidden><?php esc_html_e( 'Preview submission', 'bfcamel-crm' ); ?></button></div>
                         </td><td><span class="bfcamel-crm-priority-label bfcamel-crm-priority-label--<?php echo esc_attr( $level ); ?>"><?php echo esc_html( SubmissionService::priority_label( $row->priority ) ); ?></span></td>
                         <td class="bfcamel-crm-owner-column"><?php echo esc_html( $row->assignee_name ?: __( 'Unassigned', 'bfcamel-crm' ) ); ?></td><td><?php echo esc_html( mysql2date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $row->submitted_at ) ); ?></td>
                     </tr><?php endforeach; ?>
                     </tbody></table></div>
                 </form>
                 <?php self::pagination($result,'bottom'); ?>
-            </div></div>
+            </div>
+            <aside id="bfcamel-crm-submission-preview" class="bfcamel-crm-preview" aria-label="<?php esc_attr_e( 'Preview submission', 'bfcamel-crm' ); ?>" hidden>
+                <div class="bfcamel-crm-preview-toolbar">
+                    <a class="button" data-bfcamel-preview-full><?php esc_html_e( 'Open submission', 'bfcamel-crm' ); ?></a>
+                    <button class="button" type="button" data-bfcamel-preview-close><?php esc_html_e( 'Close', 'bfcamel-crm' ); ?></button>
+                </div>
+                <div data-bfcamel-preview-content aria-live="polite"></div>
+            </aside>
+            </div>
         </div><?php
     }
 

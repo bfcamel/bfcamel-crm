@@ -2429,3 +2429,281 @@ msgstr "Новая заявка №%d"
 #: src/Notifications/Notifications.php:247
 msgid "CRM submission digest"
 msgstr "Сводка заявок CRM"
+
+#: src/Admin/Admin.php:74
+msgid "Advanced field settings"
+msgstr "Расширенные настройки поля"
+
+#: src/Admin/SubmissionDetailPage.php:115
+msgid "Assign the submission before scheduling an action."
+msgstr "Назначьте ответственного, чтобы запланировать действие."
+
+#: src/Admin/SubmissionDetailPage.php:110
+msgid "Cancel action"
+msgstr "Снять действие"
+
+#: src/Admin/SubmissionDetailPage.php:70 src/Admin/SubmissionDetailPage.php:219
+msgid "Cancel the scheduled action when closing"
+msgstr "Снять запланированное действие при закрытии"
+
+#: src/Forms/Renderer.php:132
+msgid "Check the highlighted field."
+msgstr "Проверьте выделенное поле."
+
+#: src/Forms/Renderer.php:23
+msgid "Check your form"
+msgstr "Проверьте форму"
+
+#: src/Admin/Admin.php:374
+msgid "Choose a form action."
+msgstr "Выберите действие с формой."
+
+#: src/Forms/DraftRepository.php:158
+msgid "Choose a supported field for the submission title and summary."
+msgstr "Выберите подходящие поля для заголовка и краткого текста заявки."
+
+#: src/Forms/SubmissionHandler.php:61
+msgid "Confirm form submission."
+msgstr "Подтвердите отправку формы."
+
+#: src/Admin/InboxView.php:106
+msgid "Contact needs review"
+msgstr "Нужно проверить контакт"
+
+#: src/Admin/Admin.php:312
+msgid "Copy to draft"
+msgstr "Скопировать в черновик"
+
+#: src/Admin/Admin.php:258
+msgid "Desktop"
+msgstr "Компьютер"
+
+#: src/Admin/Admin.php:226
+msgid "Discard draft"
+msgstr "Сбросить черновик"
+
+#: src/Admin/Admin.php:226
+msgid "Discard this draft?"
+msgstr "Сбросить этот черновик?"
+
+#: src/Admin/Admin.php:121
+msgid "Draft"
+msgstr "Черновик"
+
+#: src/Admin/Admin.php:195
+msgid "Draft discarded."
+msgstr "Черновик сброшен."
+
+#: src/Admin/Admin.php:193
+msgid "Draft saved."
+msgstr "Черновик сохранён."
+
+#: src/Privacy/Privacy.php:83 src/Admin/InboxView.php:47 src/Admin/SubmissionDetailPage.php:104 src/Export/Exporter.php:165
+msgid "Due date"
+msgstr "Срок"
+
+#: src/Admin/Admin.php:125
+msgid "Edit a draft and publish when the form is ready."
+msgstr "Подготовьте черновик и опубликуйте форму, когда она будет готова."
+
+#: src/Forms/DraftRepository.php:26
+msgid "Enter a name and valid slug for the form."
+msgstr "Введите название и допустимый адресный идентификатор формы."
+
+#: src/CRM/SubmissionService.php:282
+msgid "Enter an action of up to 190 characters and a valid due date."
+msgstr "Укажите действие длиной до 190 символов и корректную дату."
+
+#: src/Forms/Renderer.php:44 src/Forms/Renderer.php:60 src/Admin/Admin.php:254 src/Admin/Admin.php:262
+msgid "Form preview"
+msgstr "Предпросмотр формы"
+
+#: src/Admin/Admin.php:367
+msgid "Form revision not found."
+msgstr "Версия формы не найдена."
+
+#: src/Admin/SubmissionDetailPage.php:109
+msgid "Mark action done"
+msgstr "Отметить выполненным"
+
+#: src/Admin/InboxView.php:47
+msgid "Newest first"
+msgstr "Сначала новые"
+
+#: src/Privacy/Privacy.php:82 src/Admin/SubmissionDetailPage.php:91 src/Export/Exporter.php:165
+msgid "Next action"
+msgstr "Следующее действие"
+
+#: src/CRM/ActivityFormatter.php:30
+msgid "Next action cancelled."
+msgstr "Следующее действие снято."
+
+#: src/CRM/ActivityFormatter.php:26
+msgid "Next action changed."
+msgstr "Следующее действие изменено."
+
+#: src/CRM/ActivityFormatter.php:28
+msgid "Next action completed."
+msgstr "Следующее действие выполнено."
+
+#: src/CRM/ActivityFormatter.php:24
+msgid "Next action scheduled."
+msgstr "Следующее действие запланировано."
+
+#: src/Admin/SubmissionDetailPage.php:94
+msgid "No action scheduled."
+msgstr "Действие не запланировано."
+
+#: src/Admin/InboxView.php:72
+msgid "No submissions match these filters."
+msgstr "По этим фильтрам заявок нет."
+
+#: src/Admin/InboxView.php:75
+msgid "No submissions need attention."
+msgstr "Сейчас нет заявок, требующих внимания."
+
+#: src/Admin/InboxView.php:79
+msgid "No submissions yet. Requests from your site will appear here."
+msgstr "Заявок пока нет. Здесь появятся обращения с сайта."
+
+#: src/Admin/Admin.php:270
+msgid "No summary"
+msgstr "Без краткого текста"
+
+#: src/Admin/InboxView.php:28
+msgid "Open submissions ordered by due date."
+msgstr "Открытые заявки в порядке срока."
+
+#: src/Admin/InboxView.php:48 src/Admin/InboxView.php:108 src/Admin/SubmissionDetailPage.php:93
+msgid "Overdue"
+msgstr "Просрочено"
+
+#: src/Admin/Admin.php:256
+msgid "Preview size"
+msgstr "Размер предпросмотра"
+
+#: src/Admin/InboxView.php:113 src/Admin/InboxView.php:121
+msgid "Preview submission"
+msgstr "Быстрый просмотр"
+
+#: src/Admin/Admin.php:223
+msgid "Publish draft"
+msgstr "Опубликовать черновик"
+
+#: src/Forms/Renderer.php:131 src/Forms/DraftRepository.php:152
+msgid "Publish the required document versions in CRM settings first."
+msgstr "Сначала опубликуйте нужные редакции документов в настройках CRM."
+
+#: src/Admin/Admin.php:301
+msgid "Published revisions"
+msgstr "Опубликованные версии"
+
+#: src/Forms/Renderer.php:39 src/Forms/Renderer.php:44
+msgid "Refresh the form editor to open its preview."
+msgstr "Обновите редактор формы, чтобы открыть предпросмотр."
+
+#: src/Admin/Admin.php:312
+msgid "Replace the current draft with this revision?"
+msgstr "Заменить текущий черновик этой версией?"
+
+#: src/Admin/InboxView.php:73
+msgid "Reset filters"
+msgstr "Сбросить фильтры"
+
+#: src/Forms/DraftRepository.php:86
+msgid "Restore the form before publishing its draft."
+msgstr "Восстановите форму из архива перед публикацией черновика."
+
+#: src/CRM/SubmissionService.php:262
+msgid "Review and confirm the scheduled action before closing this submission."
+msgstr "Перед закрытием заявки проверьте и подтвердите снятие запланированного действия."
+
+#. translators: %s: submission numbers skipped during bulk closing.
+#: src/Admin/InboxView.php:55
+#, php-format
+msgid "Review scheduled actions before closing submissions: %s."
+msgstr "Проверьте запланированные действия перед закрытием заявок № %s."
+
+#: src/Admin/Admin.php:264
+msgid "Save a draft to open its preview."
+msgstr "Сохраните черновик, чтобы открыть предпросмотр."
+
+#: src/Admin/SubmissionDetailPage.php:107
+msgid "Save action"
+msgstr "Сохранить действие"
+
+#: src/Admin/Admin.php:221
+msgid "Save draft"
+msgstr "Сохранить черновик"
+
+#: src/Admin/Admin.php:75
+msgid "Save the latest edits before publishing."
+msgstr "Сохраните последние изменения перед публикацией."
+
+#: src/Admin/InboxView.php:47
+msgid "Sort by"
+msgstr "Сортировка"
+
+#: src/Admin/Admin.php:270
+msgid "Submission summary"
+msgstr "Краткий текст заявки"
+
+#: src/Admin/Admin.php:269
+msgid "Submission title"
+msgstr "Заголовок заявки"
+
+#: src/Forms/DraftRepository.php:182
+msgid "The form changed in another editor. Open the latest version and apply your changes again."
+msgstr "Форму изменили в другом окне. Откройте свежую версию и повторите правки."
+
+#: src/Admin/Admin.php:76
+msgid "The form could not be saved. Your edits are still open."
+msgstr "Сохранить форму не удалось. Правки остались в редакторе."
+
+#: src/Forms/DraftRepository.php:187
+msgid "The form draft could not be changed."
+msgstr "Изменить черновик формы не удалось."
+
+#: src/Forms/SubmissionHandler.php:55
+msgid "The form or its documents changed. Check your answers and confirm consent again."
+msgstr "Форма или документы изменились. Проверьте ответы и подтвердите согласия заново."
+
+#: src/Forms/Renderer.php:55
+msgid "The form passed validation. No submission was saved."
+msgstr "Проверка формы пройдена. Тестовая заявка не сохранена."
+
+#: src/CRM/SubmissionService.php:322
+msgid "The next action could not be updated."
+msgstr "Обновить следующее действие не удалось."
+
+#: src/CRM/SubmissionService.php:300
+msgid "The submission or scheduled action changed. Open the current card and try again."
+msgstr "Заявка или действие изменились. Откройте актуальную карточку и повторите попытку."
+
+#: src/Forms/SubmissionHandler.php:61
+msgid "This attempt was already processed. Check your answers and submit again."
+msgstr "Эта попытка уже обработана. Проверьте ответы и отправьте форму снова."
+
+#: src/Admin/Admin.php:145
+msgid "Unpublished changes"
+msgstr "Неопубликованные изменения"
+
+#: src/Forms/DraftRepository.php:166
+msgid "Update the priority rules that use a removed field or option."
+msgstr "Обновите правила приоритета, использующие удалённое поле или вариант ответа."
+
+#: src/Forms/DraftRepository.php:174
+msgid "Update the privacy purposes that use a removed field or option."
+msgstr "Обновите цели обработки, использующие удалённое поле или вариант ответа."
+
+#: src/Admin/Admin.php:269
+msgid "Use the form name"
+msgstr "Использовать название формы"
+
+#: src/Admin/SubmissionDetailPage.php:103
+msgid "What to do"
+msgstr "Что сделать"
+
+#: src/Admin/InboxView.php:77
+msgid "You have no open submissions assigned to you."
+msgstr "У вас нет открытых заявок."

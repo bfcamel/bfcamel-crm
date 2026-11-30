@@ -29,7 +29,16 @@ final class DocumentArchive {
         exit;
     }
 
-    public static function context( $form, $revision, $page ) {
-        return hash_hmac( 'sha256', wp_json_encode( array( $form, $revision, $page, get_option( 'bfcamel_crm_legal_documents', array() ) ) ), wp_salt( 'nonce' ) );
+    /** Read the exact document selection used by the submission transaction. */
+    public static function locked_documents() {
+        global $wpdb;
+        $value = $wpdb->get_var( $wpdb->prepare( 'SELECT option_value FROM %i WHERE option_name=%s LOCK IN SHARE MODE', $wpdb->options, 'bfcamel_crm_legal_documents' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The public submission and the consent evidence use the same locked selection.
+        $documents = maybe_unserialize( $value );
+        return is_array( $documents ) ? $documents : array();
+    }
+
+    public static function context( $form, $revision, $page, $documents = null ) {
+        if ( null === $documents ) $documents = get_option( 'bfcamel_crm_legal_documents', array() );
+        return hash_hmac( 'sha256', wp_json_encode( array( $form, $revision, $page, $documents ) ), wp_salt( 'nonce' ) );
     }
 }

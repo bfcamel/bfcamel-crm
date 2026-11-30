@@ -16,7 +16,7 @@ $fixture = get_option( 'bfcamel_crm_test_fixture' );
 crm_assert( get_option( 'bfcamel_crm_test_snapshot' ) === crm_snapshot(), 'loading fixed code preserves every legacy CRM row byte-for-byte' );
 \BfCamel\CRM\Plugin::instance()->upgrade();
 crm_assert( get_option( 'bfcamel_crm_test_snapshot' ) === crm_snapshot(), 'upgrade preserves all submissions, revisions, identifiers, notes and evidence' );
-crm_assert( '8' === get_option( Schema::OPTION ), 'additive notification schema preserves original data' );
+crm_assert( Schema::VERSION === get_option( Schema::OPTION ), 'additive schema preserves original data' );
 
 // Retained data and permissions survive a real uninstall/reinstall lifecycle.
 update_option( 'bfcamel_crm_settings', array( 'delete_data_on_uninstall' => false ) );
@@ -164,3 +164,48 @@ $contacts_export->setAccessible( true );
 list( $headers, $rows, $keys ) = $contacts_export->invoke( null, array( 'ids' => array( $id ) ) );
 crm_assert( count( $headers ) === count( $keys ) && count( $rows ) === 1 && (int) $rows[0][array_search( 'id', $keys, true )] === (int) $id, 'selected contact export has matching stable column keys' );
 crm_assert( ! ContactService::query( array( 'stage' => 'Absent stage' ) )['rows'], 'a nonmatching staff stage never broadens the selection' );
+
+$empty_id = $fixture['published_empty'];
+$original = Repository::get( $empty_id );
+$base = (int) $original->current_revision_id;
+crm_assert( 'publish' === $original->status && $fixture['published_empty_revision'] === $base, 'upgrade keeps the active version of a form without submissions' );
+crm_assert( $empty_id === (int) Repository::get_by_slug( 'published-without-submissions' )->id, 'existing slug still resolves after upgrade' );
+crm_assert( 0 === \BfCamel\CRM\CRM\SubmissionService::query( array( 'form_id' => $empty_id ) )['total'], 'upgrade creates no submissions for an empty form' );
+crm_assert( ! \BfCamel\CRM\Forms\DraftRepository::get( $empty_id ), 'published form has no working copy until edited' );
+$original_revision = Repository::current_revision( $original );
+$edit_schema = Repository::decode_schema( $original_revision );
+$draft_settings = Repository::decode_settings( $original_revision );
+$draft_settings['display_title_field'] = 'name';
+$draft_settings['display_excerpt_field'] = 'name';
+$drafts = \BfCamel\CRM\Forms\DraftRepository::class;
+crm_assert( $empty_id === $drafts::save( $empty_id, 'Draft edit', 'changed-slug', $edit_schema, $draft_settings, 1, $base, '' ), 'save a separate working copy' );
+$draft = $drafts::get( $empty_id );
+crm_assert( $base === (int) Repository::get( $empty_id )->current_revision_id && $original->name === Repository::get( $empty_id )->name, 'saving a draft leaves published identity and version intact' );
+crm_assert( is_wp_error( $drafts::save( $empty_id, 'Stale', $original->slug, $edit_schema, $draft_settings, 1, $base, '' ) ), 'stale editor cannot replace a newer draft' );
+crm_assert( $empty_id === $drafts::publish( $empty_id, 1, $base, $draft->edit_token ), 'publish a saved and valid draft' );
+$published = Repository::get( $empty_id );
+$published_revision = Repository::current_revision( $published );
+crm_assert( $base !== (int) $published->current_revision_id && $original->slug === $published->slug && ! $drafts::get( $empty_id ), 'publish advances the revision and keeps the existing shortcode slug' );
+crm_assert( $original_revision->schema_json === Repository::get_revision( $base )->schema_json, 'previous revision is immutable' );
+crm_assert( is_wp_error( $drafts::publish( $empty_id, 1, $base, $draft->edit_token ) ) && count( Repository::revisions( $empty_id ) ) === 2, 'replayed publication creates no extra revision' );
+
+$draft_id = $drafts::save( 0, 'Unpublished fixture', 'unpublished-fixture', $edit_schema, array(), 1, 0, '' );
+$unpublished = Repository::get( $draft_id );
+crm_assert( 'draft' === $unpublished->status && 0 === (int) $unpublished->current_revision_id, 'a new working copy has no public revision' );
+crm_assert( false === Repository::restore( $draft_id, 1 ), 'legacy restore cannot publish an unpublished draft' );
+crm_assert( true === $drafts::discard( $draft_id, 0, $drafts::get( $draft_id )->edit_token ) && ! Repository::get( $draft_id ), 'discarding an unpublished draft frees its slug' );
+
+$submissions = \BfCamel\CRM\CRM\SubmissionService::class;
+$next_id = crm_insert_submission( $published, 0, array( 'name' => 'Title from configured field', 'email' => 'action-test@example.test' ) );
+crm_assert( 'Title from configured field' === $submissions::summary( $submissions::get( $next_id ) )['title'], 'saved revision defines the submission title' );
+crm_assert( true === $submissions::claim( $next_id, 1 ) && 'needs_review' === $submissions::get( $next_id )->status, 'taking ownership preserves contact review' );
+crm_assert( is_wp_error( $submissions::update_next_action( $next_id, 1, 0, 'save', 'Call', '2026-02-30' ) ), 'reject impossible calendar dates' );
+crm_assert( true === $submissions::update_next_action( $next_id, 1, 0, 'save', 'Call the contact', '2000-02-28' ), 'schedule a next action' );
+crm_assert( true === $submissions::update_next_action( $next_id, 1, 0, 'save', 'Call the contact', '2000-02-28' ), 'retrying the same edit is idempotent' );
+crm_assert( is_wp_error( $submissions::update_next_action( $next_id, 1, 0, 'save', 'Stale task', '2000-02-29' ) ), 'reject an edit with an outdated action version' );
+crm_assert( 1 === $submissions::query( array( 'form_id' => $empty_id, 'overdue' => '1' ) )['total'], 'overdue action is included in the due filter' );
+crm_assert( is_wp_error( $submissions::complete( $next_id, 1 ) ), 'closing requires confirmation for the active action' );
+$skipped = array();
+$closed_status = \BfCamel\CRM\Notifications\Notifications::closed_statuses()[0];
+crm_assert( 0 === $submissions::bulk_apply( array( $next_id ), 'status', $closed_status, 1, $skipped ) && array( $next_id ) === $skipped, 'bulk closing skips submissions with an active action' );
+crm_assert( true === $submissions::complete( $next_id, 1, 1 ) && null === $submissions::get( $next_id )->next_action_due_on, 'confirmed closing clears the active action' );

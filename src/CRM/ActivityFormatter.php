@@ -20,6 +20,14 @@ final class ActivityFormatter {
                     );
                 }
                 return __( 'Form submission received.', 'bfcamel-crm' );
+            case 'next_action_scheduled':
+                return __( 'Next action scheduled.', 'bfcamel-crm' );
+            case 'next_action_changed':
+                return __( 'Next action changed.', 'bfcamel-crm' );
+            case 'next_action_completed':
+                return __( 'Next action completed.', 'bfcamel-crm' );
+            case 'next_action_cancelled':
+                return __( 'Next action cancelled.', 'bfcamel-crm' );
             case 'status_changed':
                 $from = isset( $meta['from'] ) ? SubmissionService::status_label( $meta['from'] ) : __( 'Unknown', 'bfcamel-crm' );
                 $to = isset( $meta['to'] ) ? SubmissionService::status_label( $meta['to'] ) : SubmissionService::status_label( $meta['status'] ?? '' );

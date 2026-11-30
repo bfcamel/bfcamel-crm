@@ -28,6 +28,7 @@ final class Bootstrap {
         add_action( 'admin_post_bfcamel_crm_delete_form', array( $workflow, 'delete_form' ) );
         add_action( 'admin_post_bfcamel_crm_update_submission', array( $submissions, 'update_submission' ) );
         add_action( 'admin_post_bfcamel_crm_bulk_submissions', array( $submissions, 'bulk_submissions' ) );
+        add_action( 'admin_post_bfcamel_crm_next_action', array( $submissions, 'update_next_action' ) );
         add_action( 'admin_post_bfcamel_crm_add_submission_note', array( $submissions, 'add_note' ) );
         add_action( 'admin_post_bfcamel_crm_create_contact', array( $contacts, 'create_contact' ) );
         add_action( 'admin_post_bfcamel_crm_update_contact', array( $contacts, 'update_contact' ) );

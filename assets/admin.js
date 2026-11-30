@@ -146,8 +146,29 @@
       return select;
     }
 
+    var editor = document.getElementById('bfcamel-crm-form-editor');
+    var draftError = document.getElementById('bfcamel-crm-draft-error');
+    var selectedField = schema[0] || null;
+    var dirty = false;
+    var displayTypes = BfCamelCRMBuilder.displayTypes || {};
+
     function sync() {
       hidden.value = JSON.stringify(schema);
+      editor.querySelectorAll('[data-display-field]').forEach(function (select) {
+        var value = select.value;
+        var allowed = displayTypes[select.dataset.displayField] || [];
+        var options = [[ '', select.options[0].textContent ]];
+        schema.forEach(function (field) {
+          if (allowed.indexOf(field.type) !== -1) options.push([field.name, field.label || field.name]);
+        });
+        if (value && !options.some(function (option) { return option[0] === value; })) options.push([value, value]);
+        select.replaceChildren.apply(select, Array.from(makeSelect(options, value).options));
+      });
+    }
+
+    function fieldLabel(field) {
+      var label = field.type === 'html' ? '' : (field.label || '').trim();
+      return label || types[field.type] || field.type;
     }
 
     function mappingValue(field) {
@@ -181,37 +202,50 @@
         card.dataset.index = String(index);
 
         var head = el('div', 'bfcamel-crm-builder-field__head');
-        var title = el('strong', '', (labels.field || 'Field') + ' ' + (index + 1) + ' · ' + (types[field.type] || field.type));
+        var title = el('button', 'button-link bfcamel-crm-field-toggle', fieldLabel(field));
+        title.type = 'button';
+        title.setAttribute('aria-expanded', String(selectedField === field));
+        title.addEventListener('click', function () {
+          selectedField = selectedField === field ? null : field;
+          render();
+          root.children[index].querySelector('.bfcamel-crm-field-toggle').focus();
+        });
         var actions = el('div', 'bfcamel-crm-builder-actions');
 
         var up = el('button', 'button button-small', '↑');
         up.type = 'button';
-        up.title = labels.moveUp || 'Move up';
+        up.setAttribute('aria-label', labels.moveUp || 'Move up');
         up.disabled = index === 0;
         up.addEventListener('click', function () {
           if (index < 1) return;
           var tmp = schema[index - 1];
           schema[index - 1] = schema[index];
           schema[index] = tmp;
+          dirty = true;
           render();
+          root.children[index - 1].querySelector('.bfcamel-crm-field-toggle').focus();
         });
 
         var down = el('button', 'button button-small', '↓');
         down.type = 'button';
-        down.title = labels.moveDown || 'Move down';
+        down.setAttribute('aria-label', labels.moveDown || 'Move down');
         down.disabled = index === schema.length - 1;
         down.addEventListener('click', function () {
           if (index >= schema.length - 1) return;
           var tmp = schema[index + 1];
           schema[index + 1] = schema[index];
           schema[index] = tmp;
+          dirty = true;
           render();
+          root.children[index + 1].querySelector('.bfcamel-crm-field-toggle').focus();
         });
 
         var remove = el('button', 'button button-small button-link-delete', labels.remove || 'Remove');
         remove.type = 'button';
         remove.addEventListener('click', function () {
           schema.splice(index, 1);
+          if (selectedField === field) selectedField = schema[Math.min(index, schema.length - 1)] || null;
+          dirty = true;
           render();
         });
 
@@ -223,6 +257,11 @@
         card.appendChild(head);
 
         var grid = el('div', 'bfcamel-crm-builder-grid');
+        grid.hidden = selectedField !== field;
+        grid.id = 'bfcamel-crm-fields-' + index;
+        title.setAttribute('aria-controls', grid.id);
+        var advanced = el('details', 'bfcamel-crm-builder-advanced');
+        advanced.appendChild(el('summary', '', labels.advanced || 'Advanced field settings'));
 
         var labelInput;
         if (field.type === 'html') {
@@ -235,6 +274,7 @@
         labelInput.value = field.label || '';
         labelInput.addEventListener('input', function () {
           field.label = labelInput.value;
+          title.textContent = fieldLabel(field);
           sync();
         });
         grid.appendChild(inputRow(labels.label || 'Label / text', labelInput));
@@ -248,7 +288,7 @@
           keyInput.value = field.name;
           sync();
         });
-        grid.appendChild(inputRow(labels.key || 'Field key', keyInput, labels.keyHelp || 'A stable technical identifier used in saved submissions. It does not change when CRM mapping changes.'));
+        advanced.appendChild(inputRow(labels.key || 'Field key', keyInput, labels.keyHelp || 'A stable technical identifier used in saved submissions. It does not change when CRM mapping changes.'));
 
         if (field.type !== 'html') {
           var placeholder = document.createElement('input');
@@ -258,14 +298,14 @@
             field.placeholder = placeholder.value;
             sync();
           });
-          grid.appendChild(inputRow(labels.placeholder || 'Placeholder / hidden value', placeholder));
+          advanced.appendChild(inputRow(labels.placeholder || 'Placeholder / hidden value', placeholder));
 
           var width = makeSelect(widths, field.width || '100');
           width.addEventListener('change', function () {
             field.width = width.value;
             sync();
           });
-          grid.appendChild(inputRow(labels.width || 'Width', width));
+          advanced.appendChild(inputRow(labels.width || 'Width', width));
 
           var cssClass = document.createElement('input');
           cssClass.type = 'text';
@@ -275,7 +315,7 @@
             field.css_class = cssClass.value.replace(/[^a-zA-Z0-9_\- ]/g, ' ').replace(/\s+/g, ' ').trim();
             sync();
           });
-          grid.appendChild(inputRow(labels.cssClass || 'Field CSS class', cssClass));
+          advanced.appendChild(inputRow(labels.cssClass || 'Field CSS class', cssClass));
 
           var mapping = makeSelect(mappings, mappingValue(field));
           mapping.addEventListener('change', function () {
@@ -321,6 +361,7 @@
           grid.appendChild(inputRow(labels.options || 'Options, one per line', options));
         }
 
+        grid.appendChild(advanced);
         card.appendChild(grid);
         root.appendChild(card);
       });
@@ -329,24 +370,65 @@
 
     document.querySelectorAll('.bfcamel-crm-add-field-button').forEach(function (button) {
       button.addEventListener('click', function () {
-        schema.push(fieldTemplate(button.dataset.type || 'text'));
+        selectedField = fieldTemplate(button.dataset.type || 'text');
+        schema.push(selectedField);
+        dirty = true;
         render();
+        root.lastElementChild.querySelector('.bfcamel-crm-field-toggle').focus();
       });
     });
 
-    var editor = document.getElementById('bfcamel-crm-form-editor');
-    if (editor) {
-      var dirty = false;
-      editor.addEventListener('change', function () { dirty = true; });
-      editor.addEventListener('input', function () { dirty = true; });
-      editor.addEventListener('submit', function () {
+    function showError(message) {
+      draftError.querySelector('p').textContent = message;
+      draftError.hidden = false;
+    }
+
+    var pending = false;
+    editor.addEventListener('change', function (event) { if (event.target !== previewSize) dirty = true; });
+    editor.addEventListener('input', function (event) { if (event.target !== previewSize) dirty = true; });
+    editor.addEventListener('submit', function (event) {
+      sync();
+      if (!window.fetch) {
         dirty = false;
-        sync();
-      });
-      window.addEventListener('beforeunload', function (event) {
-        if (!dirty) return;
-        event.preventDefault();
-        event.returnValue = adminStrings.unsaved || 'You have unsaved changes.';
+        return;
+      }
+      event.preventDefault();
+      if (pending) return;
+      var operation = event.submitter ? event.submitter.value : 'save';
+      if (operation === 'publish' && dirty) {
+        showError(labels.saveFirst);
+        return;
+      }
+      draftError.hidden = true;
+      var body = new FormData(editor);
+      body.set('draft_operation', operation);
+      body.set('response_format', 'json');
+      pending = true;
+      fetch(editor.action, {method: 'POST', credentials: 'same-origin', body: body})
+        .then(function (response) { return response.json(); })
+        .then(function (result) {
+          if (!result.success) {
+            showError(result.data && result.data.message || labels.saveError);
+            return;
+          }
+          dirty = false;
+          window.location.assign(result.data.url);
+        })
+        .catch(function () { showError(labels.saveError); })
+        .finally(function () { pending = false; });
+    });
+
+    window.addEventListener('beforeunload', function (event) {
+      if (!dirty) return;
+      event.preventDefault();
+      event.returnValue = adminStrings.unsaved || 'You have unsaved changes.';
+    });
+
+    var previewSize = document.getElementById('bfcamel-crm-preview-size');
+    if (previewSize) {
+      var previewFrame = document.querySelector('.bfcamel-crm-preview-frame');
+      previewSize.addEventListener('change', function () {
+        previewFrame.classList.toggle('is-mobile', previewSize.value === 'mobile');
       });
     }
 

@@ -40,3 +40,5 @@
 .bfcamel-crm-admin .bfcamel-crm-request-row.is-new:hover>td,
 .bfcamel-crm-admin .bfcamel-crm-request-row.is-new:hover>th{background:#d5ece7}
 .bfcamel-crm-admin .bfcamel-crm-request-row.is-new .bfcamel-crm-request-meta>span:first-child{color:#155e50;font-weight:700}
+.bfcamel-crm-admin .bfcamel-crm-preview[hidden],.bfcamel-crm-admin .bfcamel-crm-preview-open[hidden]{display:none}
+@media(max-width:1099px){.bfcamel-crm-admin .bfcamel-crm-preview-open{display:none}}

@@ -8,6 +8,7 @@ use BfCamel\CRM\CRM\TagService;
 use BfCamel\CRM\CRM\WorkflowService;
 use BfCamel\CRM\Database\Schema;
 use BfCamel\CRM\Forms\Repository;
+use BfCamel\CRM\Notifications\Notifications;
 use BfCamel\CRM\Support\Request;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -43,6 +44,8 @@ final class SubmissionDetailPage {
         $activity = SubmissionService::activity( $id );
         $notes = NoteService::for_entity( 'submission', $id );
         $updated = Request::get_key( 'updated' );
+        $has_action = '' !== (string) $row->next_action_label;
+        $closed = Notifications::is_closed( $row );
         ?>
         <div class="wrap bfcamel-crm-admin" data-bfcamel-submission-id="<?php echo absint( $id ); ?>">
             <div class="bfcamel-crm-page-title">
@@ -52,16 +55,21 @@ final class SubmissionDetailPage {
                 </div>
                 <div class="bfcamel-crm-actions">
                     <a class="button" href="<?php echo esc_url( $back_url ); ?>"><?php esc_html_e( 'Back', 'bfcamel-crm' ); ?></a>
-                    <?php if ( $can_edit && ! $row->assigned_to && ! \BfCamel\CRM\Notifications\Notifications::is_closed( $row ) ) : ?>
+                    <?php if ( $can_edit && ! $row->assigned_to && ! $closed ) : ?>
                         <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-bfcamel-claim>
                             <input type="hidden" name="action" value="bfcamel_crm_claim_submission"><input type="hidden" name="submission_id" value="<?php echo absint( $id ); ?>"><input type="hidden" name="bfcamel_return" value="<?php echo esc_attr( $back_url ); ?>">
                             <?php wp_nonce_field( 'bfcamel_crm_claim_' . $id ); ?><button type="submit" class="button button-primary"><?php esc_html_e( 'Take ownership', 'bfcamel-crm' ); ?></button>
                         </form>
                     <?php endif; ?>
-                    <?php if ( $can_edit && (int) $row->assigned_to === get_current_user_id() && ! \BfCamel\CRM\Notifications\Notifications::is_closed( $row ) && \BfCamel\CRM\Notifications\Notifications::closed_statuses() ) : ?>
+                    <?php if ( $can_edit && (int) $row->assigned_to === get_current_user_id() && ! $closed && \BfCamel\CRM\Notifications\Notifications::closed_statuses() ) : ?>
                         <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-bfcamel-complete>
                             <input type="hidden" name="action" value="bfcamel_crm_complete_submission"><input type="hidden" name="submission_id" value="<?php echo absint( $id ); ?>"><input type="hidden" name="bfcamel_return" value="<?php echo esc_attr( $back_url ); ?>">
-                            <?php wp_nonce_field( 'bfcamel_crm_complete_' . $id ); ?><button type="submit" class="button button-primary"><?php esc_html_e( 'Complete submission', 'bfcamel-crm' ); ?></button>
+                            <?php wp_nonce_field( 'bfcamel_crm_complete_' . $id ); ?>
+                            <?php if ( $has_action ) : ?>
+                                <input type="hidden" name="next_action_version" value="<?php echo absint( $row->next_action_version ); ?>">
+                                <label><input type="checkbox" name="confirm_action" value="1" required> <?php esc_html_e( 'Cancel the scheduled action when closing', 'bfcamel-crm' ); ?></label>
+                            <?php endif; ?>
+                            <button type="submit" class="button button-primary"><?php esc_html_e( 'Complete submission', 'bfcamel-crm' ); ?></button>
                         </form>
                     <?php endif; ?>
                     <?php if ( $can_edit ) : ?>
@@ -78,6 +86,35 @@ final class SubmissionDetailPage {
 
             <?php if ( '1' === $updated ) : ?><div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Submission updated.', 'bfcamel-crm' ); ?></p></div><?php endif; ?>
             <?php if ( Request::get_flag( 'note_added' ) ) : ?><div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Internal note added.', 'bfcamel-crm' ); ?></p></div><?php endif; ?>
+
+            <section class="bfcamel-crm-panel bfcamel-crm-next-action">
+                <h2><?php esc_html_e( 'Next action', 'bfcamel-crm' ); ?></h2>
+                <p><?php echo esc_html( $row->assignee_name ?: __( 'Unassigned', 'bfcamel-crm' ) ); ?><?php if ( $row->next_action_due_on ) : ?> · <time datetime="<?php echo esc_attr( $row->next_action_due_on ); ?>"><?php echo esc_html( mysql2date( get_option( 'date_format' ), $row->next_action_due_on ) ); ?></time><?php endif; ?>
+                <?php if ( SubmissionService::is_overdue( $row ) ) : ?> · <strong><?php esc_html_e( 'Overdue', 'bfcamel-crm' ); ?></strong><?php endif; ?></p>
+                <p><?php echo esc_html( $has_action ? $row->next_action_label : __( 'No action scheduled.', 'bfcamel-crm' ) ); ?></p>
+                <?php if ( $can_edit && ! $closed && (int) $row->assigned_to ) : ?>
+                    <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+                        <input type="hidden" name="action" value="bfcamel_crm_next_action">
+                        <input type="hidden" name="submission_id" value="<?php echo absint( $id ); ?>">
+                        <input type="hidden" name="next_action_version" value="<?php echo absint( $row->next_action_version ); ?>">
+                        <input type="hidden" name="bfcamel_return" value="<?php echo esc_attr( $back_url ); ?>">
+                        <?php wp_nonce_field( 'bfcamel_crm_next_action_' . $id ); ?>
+                        <div class="bfcamel-crm-next-action-fields">
+                            <label><?php esc_html_e( 'What to do', 'bfcamel-crm' ); ?><input type="text" name="next_action_label" maxlength="190" required value="<?php echo esc_attr( $row->next_action_label ); ?>"></label>
+                            <label><?php esc_html_e( 'Due date', 'bfcamel-crm' ); ?><input type="date" name="next_action_due_on" required value="<?php echo esc_attr( $row->next_action_due_on ?? '' ); ?>"></label>
+                        </div>
+                        <div class="bfcamel-crm-actions">
+                            <button type="submit" class="button button-primary" name="operation" value="save"><?php esc_html_e( 'Save action', 'bfcamel-crm' ); ?></button>
+                            <?php if ( $has_action ) : ?>
+                                <button type="submit" class="button" name="operation" value="done" formnovalidate><?php esc_html_e( 'Mark action done', 'bfcamel-crm' ); ?></button>
+                                <button type="submit" class="button" name="operation" value="cancel" formnovalidate><?php esc_html_e( 'Cancel action', 'bfcamel-crm' ); ?></button>
+                            <?php endif; ?>
+                        </div>
+                    </form>
+                <?php elseif ( $can_edit && ! $closed ) : ?>
+                    <p class="description"><?php esc_html_e( 'Assign the submission before scheduling an action.', 'bfcamel-crm' ); ?></p>
+                <?php endif; ?>
+            </section>
 
             <div class="bfcamel-crm-editor-grid">
                 <main>
@@ -177,6 +214,10 @@ final class SubmissionDetailPage {
                             <p><label><strong><?php esc_html_e( 'Tags', 'bfcamel-crm' ); ?></strong><input type="text" name="tags" value="<?php echo esc_attr( implode( ', ', $submission_tags ) ); ?>" list="bfcamel-crm-tags-list" placeholder="<?php echo esc_attr__( 'e.g. urgent, transport, volunteer', 'bfcamel-crm' ); ?>"></label></p>
                             <datalist id="bfcamel-crm-tags-list"><?php foreach ( $all_tags as $tag ) : ?><option value="<?php echo esc_attr( $tag->name ); ?>"><?php endforeach; ?></datalist>
                             <p class="description"><?php esc_html_e( 'Separate tags with commas.', 'bfcamel-crm' ); ?></p>
+                            <?php if ( $has_action ) : ?>
+                                <input type="hidden" name="next_action_version" value="<?php echo absint( $row->next_action_version ); ?>">
+                                <p><label><input type="checkbox" name="confirm_action" value="1"> <?php esc_html_e( 'Cancel the scheduled action when closing', 'bfcamel-crm' ); ?></label></p>
+                            <?php endif; ?>
                             <?php submit_button( __( 'Update', 'bfcamel-crm' ), 'primary', 'submit', false ); ?>
                         </form>
                         <?php else : ?>
@@ -232,6 +273,11 @@ final class SubmissionDetailPage {
             }
         }
 
+        $user_id = get_current_user_id();
+        $confirmation = '1' === Request::post_text( 'confirm_action' ) ? Request::post_id( 'next_action_version' ) : null;
+        $transition = SubmissionService::transition( $current, $status, $user_id, $confirmation );
+        if ( is_wp_error( $transition ) ) self::rollback_error( $transition->get_error_message() );
+
         $raw_tags = Request::post_textarea( 'tags' );
         $old_tags = TagService::names_for_submission( $id );
 
@@ -239,22 +285,17 @@ final class SubmissionDetailPage {
         $updated = $wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Transactional write to the plugin's custom submissions table.
             Schema::table( 'submissions' ),
             array(
-                'status'      => $status,
                 'priority'    => $priority,
                 'assigned_to' => $assigned_to,
             ),
             array( 'id' => $id ),
-            array( '%s', '%s', '%d' ),
+            array( '%s', '%d' ),
             array( '%d' )
         );
         if ( false === $updated ) {
             self::rollback_error( __( 'The submission could not be updated.', 'bfcamel-crm' ) );
         }
 
-        $user_id = get_current_user_id();
-        if ( (string) $current->status !== $status && ! Schema::log( 'submission', $id, 'status_changed', 'Submission status changed.', array( 'from' => $current->status, 'to' => $status ), $user_id ) ) {
-            self::rollback_error( __( 'Could not record submission history.', 'bfcamel-crm' ) );
-        }
         $previous_priority = $current->priority ?: WorkflowService::default_priority();
         if ( (string) $previous_priority !== $priority && ! Schema::log( 'submission', $id, 'priority_changed', 'Submission priority changed.', array( 'from' => $previous_priority, 'to' => $priority ), $user_id ) ) {
             self::rollback_error( __( 'Could not record submission history.', 'bfcamel-crm' ) );

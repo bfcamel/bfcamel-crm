@@ -19,7 +19,7 @@ function selected( $value, $current, $echo ) { return $value == $current ? ' sel
 function esc_attr( $v ) { return htmlspecialchars( $v, ENT_QUOTES, 'UTF-8' ); }
 function esc_url_raw( $v ) { return filter_var( (string) $v, FILTER_SANITIZE_URL ); }
 function esc_html__( $v ) { return esc_html( $v ); }
-function wp_rand( $min, $max ) { return $min; }
+function wp_unique_id() { static $id = 0; return (string) ++$id; }
 function map_deep( $value, $callback ) { return is_array( $value ) ? array_map( static function( $item ) use ( $callback ) { return map_deep( $item, $callback ); }, $value ) : $callback( $value ); }
 function wp_clear_scheduled_hook( $hook ) {}
 function delete_option( $key ) { global $bfcamel_test_options; unset( $bfcamel_test_options[ $key ] ); }

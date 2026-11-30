@@ -105,14 +105,14 @@ final class NotificationAdmin {
 
     private static function changed_feed( $id ) {
         $feed = Notifications::feed( get_current_user_id() ); $row = SubmissionService::get( $id );
-        if ( $row ) $feed['changed'] = array( 'id' => (int) $row->id, 'status' => SubmissionService::status_label( $row->status ), 'isNew' => $row->status === WorkflowService::default_status(), 'assignee' => $row->assignee_name, 'closed' => Notifications::is_closed( $row ), 'attention' => ! Notifications::is_closed( $row ) && ( ! $row->assigned_to || $row->status === WorkflowService::default_status() || 'conflict' === $row->contact_sync_status ) );
+        if ( $row ) $feed['changed'] = array( 'id' => (int) $row->id, 'status' => SubmissionService::status_label( $row->status ), 'isNew' => $row->status === WorkflowService::default_status(), 'assignee' => $row->assignee_name, 'closed' => Notifications::is_closed( $row ), 'attention' => ! Notifications::is_closed( $row ) && ( ! $row->assigned_to || $row->status === WorkflowService::default_status() || 'conflict' === $row->contact_sync_status || SubmissionService::is_overdue( $row ) ) );
         return $feed;
     }
 
     public static function ajax_complete() {
         self::ajax_guard();
         $id = Request::post_id( 'submission_id' );
-        $result = SubmissionService::complete( $id, get_current_user_id() );
+        $result = SubmissionService::complete( $id, get_current_user_id(), '1' === Request::post_text( 'confirm_action' ) ? Request::post_id( 'next_action_version' ) : null );
         if ( is_wp_error( $result ) ) wp_send_json_error( array( 'message' => $result->get_error_message() ), 409 );
         Notifications::read( $id, get_current_user_id() );
         wp_send_json_success( self::changed_feed( $id ) );
@@ -120,7 +120,7 @@ final class NotificationAdmin {
 
     public static function post_complete() {
         $id = Request::post_id( 'submission_id' ); check_admin_referer( 'bfcamel_crm_complete_' . $id );
-        $result = SubmissionService::complete( $id, get_current_user_id() );
+        $result = SubmissionService::complete( $id, get_current_user_id(), '1' === Request::post_text( 'confirm_action' ) ? Request::post_id( 'next_action_version' ) : null );
         if ( is_wp_error( $result ) ) wp_die( esc_html( $result->get_error_message() ) );
         wp_safe_redirect( self::return_url() ); exit;
     }

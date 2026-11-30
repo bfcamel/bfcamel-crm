@@ -16,6 +16,7 @@ function crm_snapshot() {
     foreach ( array( 'forms', 'form_revisions', 'contacts', 'contact_emails', 'contact_phones', 'contact_fields', 'submissions', 'consent_events', 'tags', 'submission_tags', 'contact_tags', 'notes', 'activity_log' ) as $suffix ) {
         $rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i', Schema::table( $suffix ) ), ARRAY_A );
         if ( 'consent_events' === $suffix ) foreach ( $rows as &$row ) unset( $row['channel'] );
+        if ( 'submissions' === $suffix ) foreach ( $rows as &$row ) unset( $row['next_action_label'], $row['next_action_due_on'], $row['next_action_version'] );
         unset( $row );
         $rows = array_map( 'wp_json_encode', $rows );
         sort( $rows, SORT_STRING );
@@ -70,6 +71,9 @@ $linked = crm_insert_submission( $form, $victim, array( 'name' => 'Existing pers
 $schema[1]['mapping'] = 'submission_only';
 $standalone = Repository::save( 0, 'Standalone form', 'standalone-form', $schema, array(), 1 );
 $standalone_id = crm_insert_submission( Repository::get( $standalone ), 0, array( 'name' => 'Standalone', 'email' => 'standalone@example.test' ), 'created' );
-update_option( 'bfcamel_crm_test_fixture', array( 'form_id' => $form_id, 'victim' => $victim, 'ids' => $ids, 'linked' => $linked, 'standalone' => $standalone_id ), false );
+$published_empty_id = Repository::save( 0, 'Published without submissions', 'published-without-submissions', $schema, array(), 1 );
+crm_assert( ! is_wp_error( $published_empty_id ), 'seed a published form with no submissions' );
+$published_empty = Repository::get( $published_empty_id );
+update_option( 'bfcamel_crm_test_fixture', array( 'form_id' => $form_id, 'victim' => $victim, 'ids' => $ids, 'linked' => $linked, 'standalone' => $standalone_id, 'published_empty' => (int) $published_empty_id, 'published_empty_revision' => (int) $published_empty->current_revision_id ), false );
 update_option( 'bfcamel_crm_test_snapshot', crm_snapshot(), false );
 echo "Legacy fixtures saved.\n";
