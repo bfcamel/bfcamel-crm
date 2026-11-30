@@ -8,7 +8,7 @@ Requires WordPress 6.2 or later, PHP 7.4 or later, and the site's MySQL or Maria
 
 Upload the official `bfcamel-crm.zip` release asset through **Plugins → Add New → Upload Plugin**. For an in-place update, use the same plugin directory and keep the existing database. Back up the site first and verify its published forms after the update. [Releases](https://github.com/bfcamel/bfcamel-crm/releases)
 
-The published version is **0.6.4**. This README describes the current development branch, including unreleased draft editing, form previews and scheduled actions. [Changelog](CHANGELOG.md)
+The current development build is **0.7.0**. The latest published release is **0.6.4**. The sections below describe the 0.7.0 workflow. [Changelog](CHANGELOG.md)
 
 ## Publish a form
 

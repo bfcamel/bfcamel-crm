@@ -4,7 +4,7 @@ Tags: crm, forms, contacts, consent, submissions
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.6.4
+Stable tag: 0.7.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -101,6 +101,13 @@ Version 0.5.6 supports activation on individual sites. Network-wide activation i
 
 == Changelog ==
 
+= 0.7.0 =
+
+* Save form drafts, test desktop and phone previews, and publish separately.
+* Choose the title and summary fields shown in new requests.
+* Schedule a next action with a due date and see overdue requests in the queue.
+* Preserve existing shortcodes and published form revisions during the database upgrade.
+
 = 0.6.4 =
 * Public forms open configured document links while retaining archived consent evidence.
 * Refreshed personal-data register with descriptions and separate operation forms.
@@ -184,6 +191,10 @@ Version 0.5.6 supports activation on individual sites. Network-wide activation i
 * Added contact editing, internal notes, bulk actions, consent filters, assignments and selected exports.
 
 == Upgrade Notice ==
+
+= 0.7.0 =
+
+Adds form drafts and due dates with an additive database upgrade. Existing forms and published revisions are preserved.
 
 = 0.5.6 =
 
