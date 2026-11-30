@@ -80,7 +80,7 @@ $search_result = SubmissionService::query( array( 'view' => 'all', 'search' => '
 crm_assert( $search_result['total'] >= 1, 'inbox search matches email identifiers and saved payloads' );
 $_GET = array( 'view' => 'all', 'page' => 'bfcamel-crm-submissions' );
 ob_start(); SubmissionsPage::instance()->page(); $html = ob_get_clean();
-crm_assert( false !== strpos( $html, 'data-bfcamel-open' ) && false === strpos( $html, 'class="bfcamel-crm-preview"' ) && false !== strpos( $html, 'data-bfcamel-inbox' ), 'inbox provides large links and a preview panel' );
+crm_assert( false !== strpos( $html, 'data-bfcamel-open' ) && false !== strpos( $html, 'id="bfcamel-crm-submission-preview"' ) && false !== strpos( $html, 'data-bfcamel-preview-url' ) && false !== strpos( $html, 'data-bfcamel-inbox' ), 'inbox provides large links and a preview panel' );
 // The unfiltered landing page includes closed requests and ignores priority ordering.
 $_GET = array( 'page' => 'bfcamel-crm-submissions' );
 $filters_method = new ReflectionMethod( SubmissionsPage::class, 'filters' );

@@ -379,7 +379,7 @@ final class Admin {
         if ( is_wp_error( $result ) ) {
             $status = 'form_draft_conflict' === $result->get_error_code() ? 409 : 422;
             if ( $json ) wp_send_json_error( array( 'message' => $result->get_error_message() ), $status );
-            wp_die( esc_html( $result->get_error_message() ), esc_html__( 'Could not save form', 'bfcamel-crm' ), array( 'back_link' => true, 'response' => $status ) );
+            wp_die( esc_html( $result->get_error_message() ), esc_html__( 'Could not save form', 'bfcamel-crm' ), array( 'back_link' => true, 'response' => absint( $status ) ) );
         }
 
         $url = admin_url( 'admin.php?page=bfcamel-crm-forms' );

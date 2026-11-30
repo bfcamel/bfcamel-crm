@@ -57,8 +57,11 @@ final class Repository {
     /** Read the current form row inside the caller's transaction. */
     public static function lock( $id, $shared = false ) {
         global $wpdb;
-        $sql = $shared ? 'SELECT * FROM %i WHERE id=%d LOCK IN SHARE MODE' : 'SELECT * FROM %i WHERE id=%d FOR UPDATE';
-        return $wpdb->get_row( $wpdb->prepare( $sql, Schema::table( 'forms' ), absint( $id ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared -- A transactional read uses one of two fixed statements.
+        $forms = Schema::table( 'forms' );
+        if ( $shared ) {
+            return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id=%d LOCK IN SHARE MODE', $forms, absint( $id ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A public submission holds a shared lock until commit.
+        }
+        return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id=%d FOR UPDATE', $forms, absint( $id ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Form mutations must read and lock the current database row.
     }
 
     public static function revisions( $id ) {
